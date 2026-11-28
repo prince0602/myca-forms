@@ -22,6 +22,7 @@ import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.TemplateSpec;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.templatemode.TemplateMode;
+import com.lowagie.text.pdf.BaseFont;
 import org.xhtmlrenderer.pdf.ITextRenderer;
 
 import javax.imageio.ImageIO;
@@ -35,7 +36,6 @@ import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -58,16 +58,24 @@ import java.util.stream.Collectors;
 public class FormResponsePdfRenderer {
 
     static final String TEMPLATE = "form-response-pdf";
-    private static final String EMPTY = "—";
+    private static final String FONT_DIR = "fonts/";
+    private static final List<String> FONT_FILES = List.of(
+            "Carlito-Regular.ttf", "Carlito-Bold.ttf", "Carlito-Italic.ttf", "Carlito-BoldItalic.ttf");
     private static final String BLANK_INLINE = "\u00A0".repeat(12);
 
     private static final double DIAGRAM_MAX_W_MM = 120;
-    private static final double DIAGRAM_MAX_H_MM = 140;
+    private static final double DIAGRAM_MAX_H_MM = 100;
     private static final double PAIRED_DIAGRAM_MAX_W_MM = 80;
     private static final double IMAGE_MAX_W_MM = 120;
     private static final double IMAGE_MAX_H_MM = 90;
     private static final int MAX_ONE_LINE_VALUE = 80;
-    private static final String MUTED = "color: #52646d; font-size: 9pt;";
+    /** Width a text cell of a row is assumed to take, in percent, when sharing the rest among the fields. */
+    private static final double ROW_LABEL_SHARE = 12;
+    /** A checkbox/radio field at least this wide (percent of the row) prints its options as a grid. */
+    private static final double GRID_MIN_SHARE = 55;
+    /** Width of a field in a row that has no width of its own, in percent. */
+    private static final double DEFAULT_SLOT_SHARE = 25;
+    private static final Pattern PX = Pattern.compile("(\\d+(?:\\.\\d+)?)px");
 
     private static final Pattern INVALID_XML = Pattern.compile("[^\\x09\\x0A\\x0D\\x20-\\uD7FF\\uE000-\\uFFFD]");
     private static final Pattern CAMEL = Pattern.compile("([a-z])([A-Z])");
@@ -84,8 +92,6 @@ public class FormResponsePdfRenderer {
     private static final Set<String> UNITLESS = Set.of("font-weight", "line-height");
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
-    private static final DateTimeFormatter TIMESTAMP =
-            DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a 'UTC'", Locale.US).withZone(ZoneOffset.UTC);
 
     private final TemplateEngine templateEngine;
 
@@ -127,52 +133,70 @@ public class FormResponsePdfRenderer {
     public record Option(String label, boolean checked) {
     }
 
-
     public record Cell(String text, Boolean checked) {
     }
 
 
-    public record Run(String kind, String text, String style, List<Option> options, String image, String legend,
-                      List<String> headers, List<List<Cell>> rows, boolean vertical, List<Run> cells,
+    public record Run(String kind, String text, String style, String label, List<Option> options,
+                      List<List<Option>> optionRows, String image, String legend, List<String> headers,
+                      List<List<Cell>> rows, boolean vertical, List<Run> cells, List<Run> parts,
                       List<Run> tables, int width, int height) {
 
-        static Run text(String text, String style) {
-            return new Run("text", text, style, null, null, null, null, null, false, null, null, 0, 0);
+        private static Run of(String kind, String text, String style) {
+            return new Run(kind, text, style, null, null, null, null, null, null, null, false, null, null, null, 0, 0);
         }
 
+        static Run text(String text, String style) { return of("text", text, style); }
+
         static Run value(String text, String style) {
-            boolean oneLine = text != null && text.length() <= MAX_ONE_LINE_VALUE && text.indexOf('\n') < 0;
+            String shown = text == null || text.isEmpty() ? BLANK_INLINE : text;
+            boolean oneLine = shown.length() <= MAX_ONE_LINE_VALUE && shown.indexOf('\n') < 0;
             String css = oneLine ? (style == null ? "" : style + " ") + "white-space: nowrap;" : style;
-            return new Run("value", text, css, null, null, null, null, null, false, null, null, 0, 0);
+            return of("value", shown, css);
         }
 
         static Run choices(List<Option> options, String style) {
-            return new Run("choices", null, style, options, null, null, null, null, false, null, null, 0, 0);
+            return new Run("choices", null, style, null, options, null, null, null, null, null, false, null, null, null, 0, 0);
+        }
+
+        static Run grid(List<List<Option>> optionRows, String style) {
+            return new Run("choices", null, style, null, null, optionRows, null, null, null, null, false, null, null, null, 0, 0);
         }
 
         static Run signature(String image) {
-            return new Run("signature", null, null, null, image, null, null, null, false, null, null, 0, 0);
+            return new Run("signature", null, null, null, null, null, image, null, null, null, false, null, null, null, 0, 0);
         }
 
         static Run table(List<String> headers, List<List<Cell>> rows) {
-            return new Run("table", null, null, null, null, null, headers, rows, false, null, null, 0, 0);
+            return new Run("table", null, null, null, null, null, null, null, headers, rows, false, null, null, null, 0, 0);
         }
 
         static Run diagram(String image, String style, String legend, int width, int height) {
-            return new Run("diagram", null, style, null, image, legend, null, null, false, null, null, width, height);
+            return new Run("diagram", null, style, null, null, null, image, legend, null, null, false, null, null, null,
+                    width, height);
         }
 
         static Run pair(boolean vertical, List<Run> cells) {
-            return new Run("pair", null, null, null, null, null, null, null, vertical, cells, null, 0, 0);
+            return new Run("pair", null, null, null, null, null, null, null, null, null, vertical, cells, null, null, 0, 0);
         }
 
         static Run tables(List<Run> tables, String style) {
-            return new Run("tables", null, style, null, null, null, null, null, false, null, tables, 0, 0);
+            return new Run("tables", null, style, null, null, null, null, null, null, null, false, null, null, tables, 0, 0);
+        }
+        static Run row(List<Run> cells) {
+            return new Run("row", null, null, null, null, null, null, null, null, null, false, cells, null, null, 0, 0);
+        }
+
+        static Run labelCell(String text, String style) { return of("label", text, style); }
+        static Run gap(String style) { return of("gap", null, style); }
+
+        static Run slot(String label, List<Run> parts, String style) {
+            return new Run("slot", null, style, label, null, null, null, null, null, null, false, null, parts, null, 0, 0);
         }
 
         Run withStyle(String newStyle) {
-            return new Run(kind, text, newStyle, options, image, legend, headers, rows, vertical, cells, tables,
-                    width, height);
+            return new Run(kind, text, newStyle, label, options, optionRows, image, legend, headers, rows, vertical,
+                    cells, parts, tables, width, height);
         }
 
         boolean is(String k) { return kind.equals(k); }
@@ -184,15 +208,29 @@ public class FormResponsePdfRenderer {
         Layout layout = new Layout(source.fields(), source.answers(), assets);
         Context context = new Context(Locale.US);
         context.setVariable("title", clean(source.title()));
-        context.setVariable("blocks", layout.blocks(source));
+        context.setVariable("blocks", layout.blocks());
 
         String xhtml = templateEngine.process(new TemplateSpec(TEMPLATE, TemplateMode.XML), context);
 
         ITextRenderer renderer = new ITextRenderer();
+        registerFonts(renderer);
         renderer.setDocumentFromString(xhtml);
         renderer.layout();
         renderer.createPDF(out);
         return List.copyOf(layout.appended);
+    }
+
+
+    private static void registerFonts(ITextRenderer renderer) {
+        for (String file : FONT_FILES) {
+            for (String family : new String[]{"Carlito", "Calibri"}) {
+                try {
+                    renderer.getFontResolver().addFont(FONT_DIR + file, family, BaseFont.IDENTITY_H, true, null);
+                } catch (IOException | RuntimeException e) {
+
+                }
+            }
+        }
     }
 
     private static final class Layout {
@@ -201,6 +239,7 @@ public class FormResponsePdfRenderer {
         private final Map<String, Object> answers;
         private final Assets assets;
         private final Map<String, FormFieldDto> byId = new HashMap<>();
+        private final Map<String, FormFieldDto> byName = new HashMap<>();
         private final Set<String> inlined = new HashSet<>();
         private final List<String> appended = new ArrayList<>();
         private final List<Block> out = new ArrayList<>();
@@ -214,45 +253,60 @@ public class FormResponsePdfRenderer {
                 if (f.type() != FieldType.DOCUMENT || f.config().document() == null) continue;
                 for (DocumentBlock b : nz(f.config().document().blocks())) {
                     for (DocumentInline in : nz(b.children())) {
-                        if (in instanceof DocumentFieldRef ref && byId.containsKey(ref.field())) inlined.add(ref.field());
+                        FormFieldDto target = in instanceof DocumentFieldRef ref ? resolve(ref) : null;
+                        if (target != null) inlined.add(target.id());
                     }
                 }
             }
         }
 
-        List<Block> blocks(Source source) {
-            header(source);
-            int headerEnd = out.size();
+        List<Block> blocks() {
             for (FormFieldDto f : fields) {
                 if (f.type() != FieldType.TAB) {
                     add(f);
                     continue;
                 }
-                boolean breakBefore = out.size() > headerEnd;
+                boolean breakBefore = !out.isEmpty();
                 if (breakBefore) out.add(Block.breakPage());
                 int before = out.size();
                 f.children().forEach(this::add);
                 if (breakBefore && out.size() == before) out.remove(before - 1);
             }
-            return List.copyOf(out);
+            return trimBlankLines(out);
         }
 
-        private void header(Source source) {
-            if (!isBlank(source.title())) out.add(Block.of("h1", null, List.of(Run.text(clean(source.title()), null))));
-            if (!isBlank(source.description())) out.add(Block.of(Run.text(clean(source.description()), MUTED)));
-            List<String> meta = new ArrayList<>();
-            if (!isBlank(source.recipient())) meta.add("Submitted by " + clean(source.recipient()));
-            if (source.submittedAt() != null) meta.add(TIMESTAMP.format(source.submittedAt()));
-            if (source.templateVersion() > 0) meta.add("Form version " + source.templateVersion());
-            if (!meta.isEmpty()) out.add(Block.of(Run.text(String.join(" · ", meta), MUTED)));
-            if (!out.isEmpty()) out.add(Block.divider());
+
+        private static List<Block> trimBlankLines(List<Block> blocks) {
+            List<Block> kept = new ArrayList<>(blocks.size());
+            for (Block b : blocks) {
+                if (b.pageBreak()) removeTrailingBlankLines(kept);
+                kept.add(b);
+            }
+            removeTrailingBlankLines(kept);
+            return List.copyOf(kept);
+        }
+
+        private static void removeTrailingBlankLines(List<Block> blocks) {
+            while (!blocks.isEmpty()) {
+                Block last = blocks.get(blocks.size() - 1);
+                if (last.rule() || last.pageBreak() || !last.runs().isEmpty()) return;
+                blocks.remove(blocks.size() - 1);
+            }
         }
 
         private void index(List<FormFieldDto> list) {
             for (FormFieldDto f : list) {
                 byId.putIfAbsent(f.id(), f);
+                byName.putIfAbsent(f.name(), f);
                 index(f.children());
             }
+        }
+
+
+        private FormFieldDto resolve(DocumentFieldRef ref) {
+            if (ref.field() == null) return null;
+            FormFieldDto f = byName.get(ref.field());
+            return f != null ? f : byId.get(ref.field());
         }
 
         private void add(FormFieldDto f) {
@@ -269,7 +323,6 @@ public class FormResponsePdfRenderer {
             f.children().forEach(this::add);
         }
 
-        /** A field outside any document: its label, then its answer, as one block. */
         private void standalone(FormFieldDto f) {
             List<Run> runs = new ArrayList<>();
             if (!f.label().isBlank()) runs.add(Run.text(clean(f.label()) + " ", null));
@@ -282,11 +335,19 @@ public class FormResponsePdfRenderer {
 
         private void document(FormFieldDto f) {
             if (f.config().document() == null) return;
+            List<DocumentBlock> blocks = nz(f.config().document().blocks());
             int ordinal = 0;
-            for (DocumentBlock b : nz(f.config().document().blocks())) {
+            for (int i = 0; i < blocks.size(); i++) {
+                DocumentBlock b = blocks.get(i);
                 BlockTag tag = b.tag() == null ? BlockTag.P : b.tag();
                 if (tag == BlockTag.HR) {
-                    out.add(Block.divider());
+                    out.add("page-break".equals(b.className()) && !out.isEmpty() ? Block.breakPage() : Block.divider());
+                    ordinal = 0;
+                    continue;
+                }
+                if (isFlex(b)) {
+                    out.add(Block.of(tag.name().toLowerCase(Locale.ROOT), css(b.style()),
+                            List.of(row(nz(b.children())))));
                     ordinal = 0;
                     continue;
                 }
@@ -301,16 +362,83 @@ public class FormResponsePdfRenderer {
                     if (in instanceof DocumentText t && t.text() != null) {
                         runs.add(Run.text(clean(t.text()), css(t.style())));
                     } else if (in instanceof DocumentFieldRef ref) {
-                        FormFieldDto target = byId.get(ref.field());
-                        String style = css(ref.style());
-                        if (target == null) runs.add(Run.value(BLANK_INLINE, style));
-                        else runs.addAll(answer(target, answers.get(ref.field()), style));
+                        FormFieldDto target = resolve(ref);
+                        String style = join(css(ref.style()), minWidth(ref.style()));
+                        if (target == null) {
+                            runs.add(Run.value("", style));
+                            continue;
+                        }
+                        if (!target.label().isBlank()) runs.add(Run.text(clean(target.label()) + " ", null));
+                        runs.addAll(answer(target, answers.get(target.id()), style));
                     }
                 }
                 out.add(Block.of(tag.name().toLowerCase(Locale.ROOT), css(b.style()), pair(runs)));
             }
         }
 
+
+        private Run row(List<DocumentInline> children) {
+            List<DocumentInline> items = children.stream()
+                    .filter(in -> in instanceof DocumentFieldRef
+                            || in instanceof DocumentText t && t.text() != null && !t.text().isBlank())
+                    .toList();
+            double fields = 0;
+            int texts = 0;
+            for (DocumentInline in : items) {
+                if (in instanceof DocumentFieldRef ref) fields += widthOf(ref);
+                else texts++;
+            }
+            double free = Math.max(0, 100 - fields - ROW_LABEL_SHARE * texts);
+            int gaps = Math.max(1, items.size() - 1);
+            String gap = String.format(Locale.ROOT, "width: %.1f%%;", free / gaps);
+
+            List<Run> cells = new ArrayList<>();
+            for (int i = 0; i < items.size(); i++) {
+                if (i > 0) cells.add(Run.gap(gap));
+                DocumentInline in = items.get(i);
+                if (in instanceof DocumentText t) {
+                    cells.add(Run.labelCell(clean(t.text().strip()), join(css(t.style()), "width: 1%;")));
+                    continue;
+                }
+                DocumentFieldRef ref = (DocumentFieldRef) in;
+                double share = widthOf(ref);
+                String width = String.format(Locale.ROOT, "width: %.1f%%;", share);
+                FormFieldDto target = resolve(ref);
+                if (target == null) {
+                    cells.add(Run.slot(null, List.of(Run.value("", null)), width));
+                    continue;
+                }
+                Object value = answers.get(target.id());
+                List<Run> parts = (target.type() == FieldType.CHECKBOX || target.type() == FieldType.RADIO)
+                        && share >= GRID_MIN_SHARE && target.config().options().size() >= 3
+                        ? List.of(grid(target, value))
+                        : answer(target, value, null);
+                cells.add(Run.slot(target.label().isBlank() ? null : clean(target.label()), parts, width));
+            }
+            if (items.size() == 1) cells.add(Run.gap(gap)); // a lone field keeps its width, at the start
+            return Run.row(cells);
+        }
+
+        private static double widthOf(DocumentFieldRef ref) {
+            Double w = percent(ref.style());
+            return w == null ? DEFAULT_SLOT_SHARE : w;
+        }
+
+        private Run grid(FormFieldDto f, Object value) {
+            List<Option> options = choices(f, value, null).options();
+            int columns = options.size() <= 5 ? options.size() : 4;
+            List<List<Option>> rows = new ArrayList<>();
+            for (int i = 0; i < options.size(); i += columns) {
+                List<Option> line = new ArrayList<>(options.subList(i, Math.min(options.size(), i + columns)));
+                while (line.size() < columns) line.add(new Option(null, false));
+                rows.add(line);
+            }
+            return Run.grid(rows, null);
+        }
+
+        private static boolean isFlex(DocumentBlock b) {
+            return b.style() != null && "flex".equals(String.valueOf(b.style().get("display")).trim());
+        }
 
         private List<Run> answer(FormFieldDto f, Object value, String style) {
             return switch (f.type()) {
@@ -340,8 +468,10 @@ public class FormResponsePdfRenderer {
             List<TableColumn> columns = c.columns() == null ? List.of() : c.columns();
             List<String> rowLabels = c.rowLabels() == null ? List.of() : c.rowLabels();
             List<?> rows = value instanceof List<?> l ? l : List.of();
-            if (columns.isEmpty() || rows.isEmpty()) return Run.value(EMPTY, style);
+            if (columns.isEmpty()) return Run.value("", style);
+            if (rows.isEmpty() && rowLabels.isEmpty()) return Run.value("", style);
             boolean labelled = !rowLabels.isEmpty();
+            if (rows.isEmpty()) rows = rowLabels.stream().map(l -> Map.of()).toList(); // the empty grid, as on paper
             List<String> headers = new ArrayList<>();
             if (labelled) headers.add("");
             columns.forEach(col -> headers.add(clean(col.label())));
@@ -362,7 +492,7 @@ public class FormResponsePdfRenderer {
         }
 
         private Run upload(Object value, String style) {
-            if (!(value instanceof String key)) return Run.value(EMPTY, style);
+            if (!(value instanceof String key)) return Run.value("", style);
             String name = clean(key.substring(key.lastIndexOf('/') + 1));
             Attachment attachment = assets.attachment(key);
             if (attachment != null) {
@@ -382,30 +512,45 @@ public class FormResponsePdfRenderer {
 
         private Run diagram(FormFieldDto f, Object value, String style) {
             DiagramConfig d = f.config().diagram();
-            BufferedImage image = value == null || d == null || d.image().isBlank() ? null : assets.diagram(d.image());
-            if (image == null) return Run.value(text(f, value), style);
+            BufferedImage image = d == null || d.image().isBlank() ? null : assets.diagram(d.image());
+            if (image == null) return Run.value(value == null ? "" : text(f, value), style);
+            double scale = d.points().stream().anyMatch(p -> abs(p.x()) > 1 || abs(p.y()) > 1) ? 100.0 : 1.0;
             Map<String, DiagramPoint> points = d.points().stream()
-                    .collect(Collectors.toMap(DiagramPoint::id, p -> p, (a, b) -> a));
+                    .collect(Collectors.toMap(DiagramPoint::id, p -> p, (a, b) -> a, java.util.LinkedHashMap::new));
+            List<Object> picked = value == null ? List.of() : new ArrayList<>(list(value));
+            Set<String> pickedIds = picked.stream().map(String::valueOf).collect(Collectors.toSet());
             List<BodyDiagramPainter.Marker> markers = new ArrayList<>();
+            for (DiagramPoint p : points.values()) { // every selectable spot, as an empty box
+                if (!pickedIds.contains(p.id()) && onImage(p, scale)) {
+                    markers.add(new BodyDiagramPainter.Marker(0, p.x() / scale, p.y() / scale));
+                }
+            }
             List<String> legend = new ArrayList<>();
             int n = 0;
-            for (Object id : list(value)) {
+            for (Object id : picked) {
                 DiagramPoint p = points.get(String.valueOf(id));
                 String name = p == null ? String.valueOf(id) : p.label().isBlank() ? p.id() : p.label();
                 n++;
-                if (p != null && BodyDiagramPainter.onImage(p.x(), p.y())) {
-                    markers.add(new BodyDiagramPainter.Marker(n, p.x(), p.y()));
+                if (p != null && onImage(p, scale)) {
+                    markers.add(new BodyDiagramPainter.Marker(n, p.x() / scale, p.y() / scale));
                     legend.add(n + ". " + name);
                 } else {
                     legend.add(n + ". " + name + " (position not shown)");
                 }
             }
             String dataUri = png(BodyDiagramPainter.paint(image, markers));
-            if (dataUri == null) return Run.value(text(f, value), style);
+            if (dataUri == null) return Run.value(value == null ? "" : text(f, value), style);
             return Run.diagram(dataUri, fitStyle(image.getWidth(), image.getHeight()),
                     clean(String.join("\n", legend)), image.getWidth(), image.getHeight());
         }
 
+        private static boolean onImage(DiagramPoint p, double scale) {
+            return p.x() != null && p.y() != null && BodyDiagramPainter.onImage(p.x() / scale, p.y() / scale);
+        }
+
+        private static double abs(Double v) {
+            return v == null ? 0 : Math.abs(v);
+        }
 
         private static List<Run> pair(List<Run> runs) {
             List<Run> result = new ArrayList<>(runs.size());
@@ -443,7 +588,7 @@ public class FormResponsePdfRenderer {
         }
 
         private String text(FormFieldDto f, Object value) {
-            if (value == null || "".equals(value)) return EMPTY;
+            if (value == null || "".equals(value)) return "";
             return clean(switch (f.type()) {
                 case DROPDOWN, RADIO -> optionLabel(f, value);
                 case CHECKBOX -> list(value).stream().map(v -> optionLabel(f, v)).collect(Collectors.joining(", "));
@@ -489,9 +634,36 @@ public class FormResponsePdfRenderer {
             String value = e.getValue() instanceof Number n && !UNITLESS.contains(property)
                     ? scalar(n) + "px" : scalar(e.getValue()).trim();
             if (!SAFE_CSS.matcher(value).matches() || UNSAFE_CSS.matcher(value).find()) continue;
+            if (property.equals("font-family")) value = value + ", Helvetica, Arial, sans-serif";
             sb.append(property).append(": ").append(value).append("; ");
         }
         return sb.isEmpty() ? null : sb.toString().trim();
+    }
+
+    static Double percent(Map<String, Object> style) {
+        Object w = style == null ? null : style.get("width");
+        if (w == null) return null;
+        String v = String.valueOf(w).trim();
+        try {
+            if (v.endsWith("%")) return Math.max(1, Math.min(100, Double.parseDouble(v.substring(0, v.length() - 1))));
+            if (v.endsWith("px")) return Math.max(1, Math.min(100, Double.parseDouble(v.substring(0, v.length() - 2)) / 7.3));
+        } catch (NumberFormatException ignored) {
+            // not a width we understand
+        }
+        return null;
+    }
+
+    static String minWidth(Map<String, Object> style) {
+        Object w = style == null ? null : style.get("width");
+        if (w == null) return null;
+        java.util.regex.Matcher m = PX.matcher(String.valueOf(w).trim());
+        return m.matches() ? "min-width: " + m.group(1) + "px;" : null;
+    }
+
+    static String join(String a, String b) {
+        if (a == null) return b;
+        if (b == null) return a;
+        return a + " " + b;
     }
 
     static int[] imageSize(String dataUri) {

@@ -111,6 +111,20 @@ public class FormResponsePdfGenerator {
         public String code() { return code.length() > 300 ? code.substring(0, 300) : code; }
     }
 
+    /**
+     * Opens in the browser's viewer and saves as "{template name}.pdf". {@code filename} carries an ASCII-safe copy
+     * for old clients; {@code filename*} (RFC 6266/5987) carries the exact name, e.g. with accents.
+     */
+    static String contentDisposition(String title) {
+        String name = title == null ? "" : title.replaceAll("[\\p{Cntrl}\\\\/:*?\"<>|]", " ").replaceAll("\\s+", " ").strip();
+        if (name.length() > 150) name = name.substring(0, 150).strip();
+        if (name.isEmpty()) name = "form-response";
+        String ascii = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").replaceAll("[^\\x20-\\x7E]", "_");
+        String encoded = java.net.URLEncoder.encode(name + ".pdf", StandardCharsets.UTF_8).replace("+", "%20");
+        return "inline; filename=\"" + ascii + ".pdf\"; filename*=UTF-8''" + encoded;
+    }
+
     static String pdfKey(UUID sentFormId) {
         return PDF_ROOT + sentFormId + "/response.pdf";
     }
@@ -148,7 +162,7 @@ public class FormResponsePdfGenerator {
             String key = pdfKey(sentFormId);
             s3Client.putObject(b -> b.bucket(presigner.getBucketName()).key(key)
                             .contentType(PDF_CONTENT_TYPE)
-                            .contentDisposition("inline; filename=\"form-response.pdf\""),
+                            .contentDisposition(contentDisposition(source.title())),
                     RequestBody.fromFile(result));
             return key;
         } catch (Failure f) {
@@ -409,12 +423,7 @@ public class FormResponsePdfGenerator {
         return total;
     }
 
-    /**
-     * The data URI to embed for an uploaded PNG/JPEG, or null if it can't be used. Small images go in as uploaded.
-     * Larger ones (phone photos are often 3000–4000 px and several MB) are decoded at a reduced size and re-encoded
-     * as JPEG with at most {@link #EMBED_MAX_SIDE} px on the longest side. That keeps the XHTML string, the
-     * renderer's memory and the stored PDF small, and 1600 px is still about 340 dpi at the printed width.
-     */
+
     static String embeddable(byte[] bytes, String type, long maxPixels) {
         try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             Iterator<ImageReader> readers = in == null ? null : ImageIO.getImageReaders(in);

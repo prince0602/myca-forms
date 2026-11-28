@@ -6,6 +6,7 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.List;
 
@@ -14,6 +15,7 @@ final class BodyDiagramPainter {
 
     static final int MAX_SIDE = 1600;
     private static final Color MARKER = new Color(0xDC, 0x26, 0x26);
+    private static final Color BOX = new Color(0x33, 0x33, 0x33);
 
     private static final int[] DIGITS = {
             0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
@@ -46,9 +48,19 @@ final class BodyDiagramPainter {
 
             int r = Math.max(7, (int) Math.round(Math.min(w, h) * 0.025));
             BasicStroke border = new BasicStroke(Math.max(1.5f, r / 5f));
+            BasicStroke box = new BasicStroke(Math.max(1.2f, r / 6f));
             for (Marker m : markers) {
                 double cx = m.x() * w;
                 double cy = m.y() * h;
+                if (m.number() <= 0) { // a spot the patient could pick but didn't: an empty box, as on paper
+                    double side = r * 1.3;
+                    g.setColor(Color.WHITE);
+                    g.fill(new Rectangle2D.Double(cx - side / 2, cy - side / 2, side, side));
+                    g.setColor(BOX);
+                    g.setStroke(box);
+                    g.draw(new Rectangle2D.Double(cx - side / 2, cy - side / 2, side, side));
+                    continue;
+                }
                 Ellipse2D dot = new Ellipse2D.Double(cx - r, cy - r, 2.0 * r, 2.0 * r);
                 g.setColor(MARKER);
                 g.fill(dot);
@@ -63,7 +75,6 @@ final class BodyDiagramPainter {
         return out;
     }
 
-    /** Draws a non-negative number centred on (cx, cy), shrunk so that up to three digits fit inside the disc. */
     static void drawNumber(Graphics2D g, int number, double cx, double cy, double r) {
         String digits = Integer.toString(Math.max(0, number));
         double height = r * 1.05;
