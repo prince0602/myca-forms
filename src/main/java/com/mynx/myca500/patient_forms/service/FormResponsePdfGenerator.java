@@ -31,11 +31,20 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.ImageOutputStream;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -60,6 +69,9 @@ import java.util.stream.Stream;
 @Component
 public class FormResponsePdfGenerator {
 
+    static final int EMBED_MAX_SIDE = 1600;
+    static final int EMBED_AS_IS_BYTES = 512 * 1024;
+    private static final float EMBED_JPEG_QUALITY = 0.85f;
     static final String PDF_ROOT = "form-responses/";
     private static final String PDF_CONTENT_TYPE = "application/pdf";
     private static final int HEADER_BYTES = 1024;
@@ -246,7 +258,7 @@ public class FormResponsePdfGenerator {
             String type = TemplateImageUploader.sniff(Arrays.copyOf(bytes, Math.min(bytes.length, 12)));
             // OpenPDF embeds PNG and JPEG only.
             if (!"image/png".equals(type) && !"image/jpeg".equals(type)) return null;
-            return "data:" + type + ";base64," + Base64.getEncoder().encodeToString(bytes);
+            return embeddable(bytes, type, props.maxDiagramPixels());
         }
 
         private BufferedImage loadDiagram(String name) {
@@ -395,6 +407,77 @@ public class FormResponsePdfGenerator {
             }
         }
         return total;
+    }
+
+    /**
+     * The data URI to embed for an uploaded PNG/JPEG, or null if it can't be used. Small images go in as uploaded.
+     * Larger ones (phone photos are often 3000–4000 px and several MB) are decoded at a reduced size and re-encoded
+     * as JPEG with at most {@link #EMBED_MAX_SIDE} px on the longest side. That keeps the XHTML string, the
+     * renderer's memory and the stored PDF small, and 1600 px is still about 340 dpi at the printed width.
+     */
+    static String embeddable(byte[] bytes, String type, long maxPixels) {
+        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            Iterator<ImageReader> readers = in == null ? null : ImageIO.getImageReaders(in);
+            if (readers == null || !readers.hasNext()) return null;
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, true, true);
+                int w = reader.getWidth(0);
+                int h = reader.getHeight(0);
+                if (w <= 0 || h <= 0 || (long) w * h > maxPixels) return null;
+                int longest = Math.max(w, h);
+                if (longest <= EMBED_MAX_SIDE && bytes.length <= EMBED_AS_IS_BYTES) return dataUri(type, bytes);
+
+                // Subsampling decodes only every n-th pixel, so a 12 MP photo never exists in memory at full size.
+                ImageReadParam param = reader.getDefaultReadParam();
+                int step = Math.max(1, longest / EMBED_MAX_SIDE);
+                param.setSourceSubsampling(step, step, 0, 0);
+                BufferedImage decoded = reader.read(0, param);
+                return dataUri("image/jpeg", jpeg(fit(decoded, EMBED_MAX_SIDE)));
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException | RuntimeException e) {
+            // e.g. a CMYK JPEG the JDK can't decode: OpenPDF embeds JPEG bytes as they are, so use the original
+            return "image/jpeg".equals(type) && bytes.length <= EMBED_AS_IS_BYTES ? dataUri(type, bytes) : null;
+        }
+    }
+
+    /** Scales to at most {@code maxSide} on the longest side, flattened onto white (JPEG has no transparency). */
+    private static BufferedImage fit(BufferedImage source, int maxSide) {
+        double scale = Math.min(1.0, (double) maxSide / Math.max(source.getWidth(), source.getHeight()));
+        int w = Math.max(1, (int) Math.round(source.getWidth() * scale));
+        int h = Math.max(1, (int) Math.round(source.getHeight() * scale));
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, w, h);
+            g.drawImage(source, 0, 0, w, h, null);
+        } finally {
+            g.dispose();
+        }
+        return out;
+    }
+
+    private static byte[] jpeg(BufferedImage image) throws IOException {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ImageOutputStream ios = ImageIO.createImageOutputStream(out)) {
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(EMBED_JPEG_QUALITY);
+            writer.setOutput(ios);
+            writer.write(null, new IIOImage(image, null, null), param);
+        } finally {
+            writer.dispose();
+        }
+        return out.toByteArray();
+    }
+
+    private static String dataUri(String type, byte[] bytes) {
+        return "data:" + type + ";base64," + Base64.getEncoder().encodeToString(bytes);
     }
 
     static BufferedImage decode(byte[] bytes, long maxPixels) {

@@ -143,8 +143,11 @@ public class FormResponsePdfService {
                         TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
             } catch (FormResponsePdfGenerator.Failure f) {
                 fail(responseId, attempt, f.code(), f);
-            } catch (RuntimeException e) {
+            } catch (Exception | Error e) {
+                // Errors too: a JDK InternalError (e.g. missing fonts) or a LinkageError must still mark the job
+                // FAILED. Otherwise it stays PROCESSING until the sweeper times it out and the worker thread dies.
                 fail(responseId, attempt, "UNEXPECTED:" + e.getClass().getSimpleName(), e);
+                if (e instanceof VirtualMachineError && !(e instanceof InternalError)) throw (Error) e; // e.g. OOM
             }
         } catch (RuntimeException e) {
 
@@ -152,7 +155,7 @@ public class FormResponsePdfService {
         }
     }
 
-    private void fail(UUID responseId, int attempt, String code, Exception e) {
+    private void fail(UUID responseId, int attempt, String code, Throwable e) {
         Instant now = clock.instant();
         Instant next = nextAttempt(attempt, now);
         responses.failPdf(responseId, attempt, now, code, next);
