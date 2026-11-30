@@ -60,7 +60,7 @@ public class PlanChangeService {
         applyPlan(workspace, target, interval, now);
         workspace.setPaymentReference(payment.paymentReference());
 
-        auditService.record(AuditAction.PLAN_UPGRADED, paidBy, workspaceId, workspace.getWorkspaceId(), Map.of(
+        auditService.record(AuditAction.PLAN_UPGRADED, paidBy, workspaceId, workspace.getPublicId(), Map.of(
                 "fromPlan", from.name(), "toPlan", target.name(), "interval", interval.name(),
                 "amountCents", payment.amountCents(), "currency", payment.currency(),
                 "paymentReference", payment.paymentReference()));

@@ -126,7 +126,7 @@ public class InvitationService {
         sendEmail(invitation, token, workspace, caller);
         auditService.record(AuditAction.INVITATION_SENT, caller.getId(), workspace.getId(), EmailUtil.mask(email),
                 Map.of("invitationId", invitation.getId().toString()));
-        log.info("Invitation {} sent for workspace {}", invitation.getId(), workspace.getWorkspaceId());
+        log.info("Invitation {} sent for workspace {}", invitation.getId(), workspace.getPublicId());
 
         return toResponse(invitation, caller, now);
     }
@@ -177,7 +177,7 @@ public class InvitationService {
 
         return new InvitationPreviewResponse(
                 effectiveStatus(invitation, clock.instant()),
-                new WorkspaceRef(workspace.getWorkspaceId(), workspace.getName()),
+                new WorkspaceRef(workspace.getPublicId(), workspace.getName()),
                 new InviterRef(inviterName),
                 EmailUtil.mask(invitation.getEmail()),
                 userRepository.findByEmail(invitation.getEmail()).isPresent(),
@@ -233,7 +233,7 @@ public class InvitationService {
         auditService.record(AuditAction.INVITATION_ACCEPTED, caller.getId(), workspace.getId(), caller.getAccountId(),
                 Map.of("invitationId", invitation.getId().toString()));
 
-        return new AcceptInvitationResponse(new WorkspaceRef(workspace.getWorkspaceId(), workspace.getName()),
+        return new AcceptInvitationResponse(new WorkspaceRef(workspace.getPublicId(), workspace.getName()),
                 membership.getRole(), membership.getJoinedAt());
     }
 
@@ -276,7 +276,7 @@ public class InvitationService {
                 .findByUserIdAndWorkspaceId(invitation.getAcceptedBy(), invitation.getWorkspaceId())
                 .map(Membership::getJoinedAt)
                 .orElse(invitation.getAcceptedAt());
-        return new AcceptInvitationResponse(new WorkspaceRef(workspace.getWorkspaceId(), workspace.getName()),
+        return new AcceptInvitationResponse(new WorkspaceRef(workspace.getPublicId(), workspace.getName()),
                 invitation.getRole(), joinedAt);
     }
 

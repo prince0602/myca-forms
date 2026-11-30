@@ -10,7 +10,7 @@ import java.util.UUID;
 @Repository
 public interface WorkspaceRepository extends JpaRepository<Workspace, UUID>, WorkspaceRepositoryCustom {
 
-    Optional<Workspace> findByWorkspaceId(String workspaceId);
+    Optional<Workspace> findByPublicId(String publicId);
 
-    boolean existsByWorkspaceId(String workspaceId);
+    boolean existsByPublicId(String publicId);
 }

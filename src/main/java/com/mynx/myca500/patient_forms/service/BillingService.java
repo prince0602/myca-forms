@@ -64,7 +64,7 @@ public class BillingService {
             throw new BusinessException(ErrorCode.PAYMENT_NOT_CONFIGURED);
         }
         VerifiedPayment payment = gateway.verify(new PaymentVerificationRequest(
-                reference, price.chargeCents(), price.currency(), workspace.getWorkspaceId()));
+                reference, price.chargeCents(), price.currency(), workspace.getPublicId()));
 
         try {
             Workspace upgraded = planChangeService.applyPaidUpgrade(workspace.getId(), price.plan(),

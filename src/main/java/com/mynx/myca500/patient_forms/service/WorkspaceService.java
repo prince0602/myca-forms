@@ -48,7 +48,7 @@ public class WorkspaceService {
         Instant now = clock.instant();
 
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceId(generateUniqueWorkspaceId());
+        workspace.setPublicId(generateUniquePublicId());
         workspace.setName(name);
         workspace.setAccountType(accountType);
         workspace.setPlan(Plan.FREE);
@@ -71,9 +71,9 @@ public class WorkspaceService {
         ownerMembership.setJoinedAt(now);
         membershipRepository.save(ownerMembership);
 
-        auditService.record(AuditAction.WORKSPACE_CREATED, owner.getId(), workspace.getId(), workspace.getWorkspaceId(),
+        auditService.record(AuditAction.WORKSPACE_CREATED, owner.getId(), workspace.getId(), workspace.getPublicId(),
                 Map.of("accountType", accountType.name(), "plan", Plan.FREE.name()));
-        auditService.record(AuditAction.BAA_ACCEPTED, owner.getId(), workspace.getId(), workspace.getWorkspaceId(),
+        auditService.record(AuditAction.BAA_ACCEPTED, owner.getId(), workspace.getId(), workspace.getPublicId(),
                 Map.of("version", baa.getVersion()));
         return workspace;
     }
@@ -106,7 +106,7 @@ public class WorkspaceService {
                     .map(workspaceAccessService::hasAccess)
                     .orElse(false);
             if (accessible) {
-                return workspaceRepository.findById(candidate).map(Workspace::getWorkspaceId);
+                return workspaceRepository.findById(candidate).map(Workspace::getPublicId);
             }
         }
         return Optional.empty();
@@ -118,10 +118,10 @@ public class WorkspaceService {
         return WorkspaceMapper.toDetails(access.workspace(), access.membership());
     }
 
-    private String generateUniqueWorkspaceId() {
+    private String generateUniquePublicId() {
         for (int i = 0; i < MAX_ID_ATTEMPTS; i++) {
             String candidate = PublicIdUtil.newWorkspaceId();
-            if (!workspaceRepository.existsByWorkspaceId(candidate)) {
+            if (!workspaceRepository.existsByPublicId(candidate)) {
                 return candidate;
             }
         }

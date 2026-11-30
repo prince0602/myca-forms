@@ -32,8 +32,8 @@ public class Workspace {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "workspace_id", nullable = false, unique = true, updatable = false, length = 6)
-    private String workspaceId;
+    @Column(name = "public_id", nullable = false, unique = true, updatable = false, length = 6)
+    private String publicId;
 
     @Column(name = "name", nullable = false, length = 200)
     private String name;

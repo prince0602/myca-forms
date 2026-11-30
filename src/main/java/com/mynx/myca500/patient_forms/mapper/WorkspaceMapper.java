@@ -11,12 +11,12 @@ public final class WorkspaceMapper {
     }
 
     public static WorkspaceSummaryResponse toSummary(Workspace workspace, Membership membership, boolean personal) {
-        return new WorkspaceSummaryResponse(workspace.getWorkspaceId(), workspace.getName(), workspace.getPlan(),
+        return new WorkspaceSummaryResponse(workspace.getPublicId(), workspace.getName(), workspace.getPlan(),
                 membership.getRole(), personal);
     }
 
     public static WorkspaceDetailsResponse toDetails(Workspace workspace, Membership membership) {
-        return new WorkspaceDetailsResponse(workspace.getWorkspaceId(), workspace.getName(), workspace.getAccountType(),
+        return new WorkspaceDetailsResponse(workspace.getPublicId(), workspace.getName(), workspace.getAccountType(),
                 workspace.getPlan(), membership.getRole(), workspace.getFormsUsed(), workspace.getCustomMonthlyLimit(),
                 workspace.getBaaVersion(), workspace.getBaaAcceptedAt());
     }

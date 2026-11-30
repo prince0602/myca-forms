@@ -78,9 +78,9 @@ public class UsageAdminService {
         Workspace ws = lock(publicWorkspaceId);
         Integer old = ws.getCustomMonthlyLimit();
         ws.setCustomMonthlyLimit(limit);
-        audit(AuditAction.CUSTOM_LIMIT_SET, operator, ws, ws.getWorkspaceId(),
+        audit(AuditAction.CUSTOM_LIMIT_SET, operator, ws, ws.getPublicId(),
                 Map.of("oldValue", String.valueOf(old), "newValue", limit, "formsUsed", ws.getFormsUsed()));
-        return "Custom monthly limit for " + ws.getWorkspaceId() + ": " + old + " -> " + limit;
+        return "Custom monthly limit for " + ws.getPublicId() + ": " + old + " -> " + limit;
     }
 
     @Transactional
@@ -88,12 +88,12 @@ public class UsageAdminService {
         Workspace ws = lock(publicWorkspaceId);
         Integer old = ws.getCustomMonthlyLimit();
         if (old == null) {
-            return "Workspace " + ws.getWorkspaceId() + " has no custom limit; nothing changed";
+            return "Workspace " + ws.getPublicId() + " has no custom limit; nothing changed";
         }
         ws.setCustomMonthlyLimit(null);
-        audit(AuditAction.CUSTOM_LIMIT_REMOVED, operator, ws, ws.getWorkspaceId(),
+        audit(AuditAction.CUSTOM_LIMIT_REMOVED, operator, ws, ws.getPublicId(),
                 Map.of("oldValue", old, "newValue", "plan default " + formUsageService.planDefault(ws.getPlan())));
-        return "Custom monthly limit removed for " + ws.getWorkspaceId() + " (was " + old + ")";
+        return "Custom monthly limit removed for " + ws.getPublicId() + " (was " + old + ")";
     }
 
     @Transactional
@@ -113,10 +113,10 @@ public class UsageAdminService {
         bonus.setGrantedAt(clock.instant());
         bonusRepository.save(bonus);
 
-        audit(AuditAction.BONUS_GRANTED, operator, ws, ws.getWorkspaceId(),
+        audit(AuditAction.BONUS_GRANTED, operator, ws, ws.getPublicId(),
                 Map.of("bonusId", bonus.getId().toString(), "amount", amount,
                         "oldValue", before, "newValue", before + amount));
-        return "Granted " + amount + " bonus forms to " + ws.getWorkspaceId()
+        return "Granted " + amount + " bonus forms to " + ws.getPublicId()
                 + " (bonus remaining " + before + " -> " + (before + amount) + ")";
     }
 
@@ -124,26 +124,26 @@ public class UsageAdminService {
     public String setPlan(String publicWorkspaceId, Plan plan, BillingInterval interval, AdminOperator operator) {
         Workspace ws = lock(publicWorkspaceId);
         if (ws.getPlan() == plan) {
-            return "Workspace " + ws.getWorkspaceId() + " is already on " + plan + "; nothing changed";
+            return "Workspace " + ws.getPublicId() + " is already on " + plan + "; nothing changed";
         }
         Map<String, Object> details = new HashMap<>(planChangeService.changePlanLocked(ws, plan, interval));
         details.put("interval", String.valueOf(interval));
-        audit(AuditAction.PLAN_CHANGED, operator, ws, ws.getWorkspaceId(), details);
-        return "Plan for " + ws.getWorkspaceId() + ": " + details.get("oldPlan") + " -> " + plan;
+        audit(AuditAction.PLAN_CHANGED, operator, ws, ws.getPublicId(), details);
+        return "Plan for " + ws.getPublicId() + ": " + details.get("oldPlan") + " -> " + plan;
     }
 
     @Transactional(readOnly = true)
     public String show(String publicWorkspaceId) {
-        Workspace ws = workspaceRepository.findByWorkspaceId(publicWorkspaceId)
+        Workspace ws = workspaceRepository.findByPublicId(publicWorkspaceId)
                 .orElseThrow(() -> new IllegalArgumentException("No workspace " + publicWorkspaceId));
         UsageSnapshot u = formUsageService.snapshot(ws);
         return String.format("%s plan=%s customLimit=%s limit=%d used=%d bonusRemaining=%d refreshesAt=%s",
-                ws.getWorkspaceId(), u.plan(), ws.getCustomMonthlyLimit(), u.monthlyLimit(), u.formsUsed(),
+                ws.getPublicId(), u.plan(), ws.getCustomMonthlyLimit(), u.monthlyLimit(), u.formsUsed(),
                 u.bonusFormsRemaining(), u.refreshAt());
     }
 
     private Workspace lock(String publicWorkspaceId) {
-        Workspace ws = workspaceRepository.findByWorkspaceId(publicWorkspaceId)
+        Workspace ws = workspaceRepository.findByPublicId(publicWorkspaceId)
                 .orElseThrow(() -> new IllegalArgumentException("No workspace " + publicWorkspaceId));
         return formUsageService.lock(ws.getId());
     }

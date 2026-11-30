@@ -25,7 +25,7 @@ public class WorkspaceAccessService {
     private final Clock clock;
 
     public WorkspaceAccess requireMember(UUID userId, String publicWorkspaceId) {
-        Workspace workspace = workspaceRepository.findByWorkspaceId(publicWorkspaceId)
+        Workspace workspace = workspaceRepository.findByPublicId(publicWorkspaceId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.WORKSPACE_NOT_FOUND));
         Membership membership = membershipRepository.findByUserIdAndWorkspaceId(userId, workspace.getId())
                 .filter(this::hasAccess)
