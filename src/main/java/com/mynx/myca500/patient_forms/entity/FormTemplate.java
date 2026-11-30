@@ -28,6 +28,9 @@ public class FormTemplate {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    @Column(name = "workspace_id", nullable = false, updatable = false)
+    private UUID workspaceId;
+
     @Column(nullable = false, length = 300)
     private String name;
 

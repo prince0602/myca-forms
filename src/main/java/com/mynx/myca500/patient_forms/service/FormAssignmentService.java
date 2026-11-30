@@ -50,24 +50,26 @@ public class FormAssignmentService {
     private int maxExpirationHours;
 
     @Transactional
-    public FormLinkResponse createLink(UUID templateId, String recipientId, String email,
+    public FormLinkResponse createLink(UUID workspaceId, UUID templateId, String recipientId, String email,
                                        Integer expiresInHours, String createdBy) {
-        return doCreateLink(templateId, recipientId, email, expiresInHours, createdBy);
+        return doCreateLink(workspaceId, templateId, recipientId, email, expiresInHours, createdBy, false);
     }
 
     @Transactional
     public FormLinkResponse createLinkForWorkspace(UUID workspaceId, UUID templateId, String recipientId,
                                                    String email, Integer expiresInHours, String createdBy) {
-        formUsageService.consumeOne(workspaceId);
-        return doCreateLink(templateId, recipientId, email, expiresInHours, createdBy);
+        return doCreateLink(workspaceId, templateId, recipientId, email, expiresInHours, createdBy, true);
     }
 
-    private FormLinkResponse doCreateLink(UUID templateId, String recipientId, String email,
-                                          Integer expiresInHours, String createdBy) {
-        FormTemplate template = templates.findById(templateId)
+    private FormLinkResponse doCreateLink(UUID workspaceId, UUID templateId, String recipientId, String email,
+                                          Integer expiresInHours, String createdBy, boolean consumeUsage) {
+        FormTemplate template = templates.findByIdAndWorkspaceId(templateId, workspaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Template not found: " + templateId));
         if (template.getStatus() != TemplateStatus.ACTIVE) {
             throw new ValidationException("Template is not active: " + templateId);
+        }
+        if (consumeUsage) {
+            formUsageService.consumeOne(workspaceId);
         }
 
         int pinnedVersion = template.getCurrentVersion();
@@ -105,12 +107,12 @@ public class FormAssignmentService {
     }
 
 
-    public String resolveRecipientEmail(String recipientId, String email) {
+    public String resolveRecipientEmail(UUID workspaceId, String recipientId, String email) {
         if (email != null && !email.isBlank()) {
             return email;
         }
         return RecipientService.parseId(recipientId)
-                .flatMap(recipients::findById)
+                .flatMap(id -> recipients.findByIdAndWorkspaceId(id, workspaceId))
                 .map(Recipient::getEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("Recipient not found: " + recipientId));
     }

@@ -12,17 +12,17 @@ import com.mynx.myca500.patient_forms.dto.SavedComponentRequest;
 import com.mynx.myca500.patient_forms.dto.SavedComponentResponse;
 import com.mynx.myca500.patient_forms.dto.SentFormListItem;
 import com.mynx.myca500.patient_forms.dto.SentFormPreview;
-import com.mynx.myca500.patient_forms.exception.ResourceCreationException;
 import com.mynx.myca500.patient_forms.exception.ValidationException;
+import com.mynx.myca500.patient_forms.service.CurrentUserService;
 import com.mynx.myca500.patient_forms.service.FormAssignmentService;
 import com.mynx.myca500.patient_forms.service.FormResponsePdfService;
 import com.mynx.myca500.patient_forms.service.FormTemplateService;
 import com.mynx.myca500.patient_forms.service.SavedComponentService;
 import com.mynx.myca500.patient_forms.service.SentFormQueryService;
 import com.mynx.myca500.patient_forms.service.TemplateImageFacade;
-import jakarta.servlet.http.HttpServletRequest;
+import com.mynx.myca500.patient_forms.service.WorkspaceAccessService;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -51,71 +51,161 @@ import java.util.UUID;
 
 @CrossOrigin(origins = "*")
 @RestController
-@RequestMapping("/api/v1/form-templates")
+@RequestMapping("/api/workspaces/{workspaceId}/form-templates")
+@RequiredArgsConstructor
 public class FormTemplateController {
 
     private static final String REQUEST_PART = "request";
 
-    @Autowired
-    private FormTemplateService service;
-
-    @Autowired
-    private TemplateImageFacade facade;
-
-
-    @Autowired
-    private SavedComponentService savedComponentService;
-
-    @Autowired
-    private FormAssignmentService formAssignmentService;
-
-    @Autowired
-    private SentFormQueryService sentFormQueryService;
-
-    @Autowired
-    private FormResponsePdfService pdfService;
+    private final FormTemplateService service;
+    private final TemplateImageFacade facade;
+    private final SavedComponentService savedComponentService;
+    private final FormAssignmentService formAssignmentService;
+    private final SentFormQueryService sentFormQueryService;
+    private final FormResponsePdfService pdfService;
+    private final CurrentUserService currentUserService;
+    private final WorkspaceAccessService workspaceAccessService;
 
     @GetMapping
-    public Paginated<FormTemplateListItem> list(
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return service.list(page, size);
+    public Paginated<FormTemplateListItem> list(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+                                                @RequestParam(defaultValue = "1") int page,
+                                                @RequestParam(defaultValue = "20") int size) {
+        return service.list(workspace(jwt, workspaceId), page, size);
     }
 
     @GetMapping("/{id}")
-    public FormTemplateDetailResponse get(@PathVariable UUID id) {
-        return facade.get(id);
+    public FormTemplateDetailResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+                                          @PathVariable UUID id) {
+        return facade.get(workspace(jwt, workspaceId), id);
     }
 
-
-
     @PostMapping
-    public ResponseEntity<FormTemplateDetailResponse> create(@Valid @RequestBody SaveFormTemplateRequest request,
-                                                             HttpServletRequest httpServletRequest) {
-       String userId= getUserId(httpServletRequest);
-        return ResponseEntity.ok(facade.create(request, Map.of(), userId));
+    public ResponseEntity<FormTemplateDetailResponse> create(@AuthenticationPrincipal Jwt jwt,
+                                                             @PathVariable String workspaceId,
+                                                             @Valid @RequestBody SaveFormTemplateRequest request) {
+        UUID ws = workspace(jwt, workspaceId);
+        return ResponseEntity.ok(facade.create(ws, request, Map.of(), jwt.getSubject()));
     }
 
     @PutMapping("/{id}")
-    public FormTemplateDetailResponse update(@PathVariable UUID id, @Valid @RequestBody SaveFormTemplateRequest request) {
-        return facade.update(id, request, Map.of());
+    public FormTemplateDetailResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+                                             @PathVariable UUID id,
+                                             @Valid @RequestBody SaveFormTemplateRequest request) {
+        UUID ws = workspace(jwt, workspaceId);
+        return facade.update(ws, id, request, Map.of(), jwt.getSubject());
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<FormTemplateDetailResponse> create(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String workspaceId,
             @RequestPart(REQUEST_PART) @Valid SaveFormTemplateRequest request,
-            @RequestParam(required = false) MultiValueMap<String, MultipartFile> parts,
-            HttpServletRequest http) {
-        return ResponseEntity.ok(facade.create(request, toFileMap(parts), getUserId(http)));
+            @RequestParam(required = false) MultiValueMap<String, MultipartFile> parts) {
+        UUID ws = workspace(jwt, workspaceId);
+        return ResponseEntity.ok(facade.create(ws, request, toFileMap(parts), jwt.getSubject()));
     }
 
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public FormTemplateDetailResponse update(@PathVariable UUID id,
+    public FormTemplateDetailResponse update(@AuthenticationPrincipal Jwt jwt,
+                                             @PathVariable String workspaceId,
+                                             @PathVariable UUID id,
                                              @RequestPart(REQUEST_PART) @Valid SaveFormTemplateRequest request,
                                              @RequestParam(required = false) MultiValueMap<String, MultipartFile> parts) {
-        return facade.update(id, request, toFileMap(parts));
+        UUID ws = workspace(jwt, workspaceId);
+        return facade.update(ws, id, request, toFileMap(parts), jwt.getSubject());
     }
 
+    @PostMapping("/{id}/activate")
+    public FormTemplateDetailResponse activate(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+                                               @PathVariable UUID id) {
+        return facade.render(service.activate(workspace(jwt, workspaceId), id));
+    }
+
+    @PostMapping("/{id}/deactivate")
+    public FormTemplateDetailResponse deactivate(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+                                                 @PathVariable UUID id) {
+        return facade.render(service.deactivate(workspace(jwt, workspaceId), id));
+    }
+
+    @PostMapping("/{id}/duplicate")
+    public ResponseEntity<FormTemplateDetailResponse> duplicate(@AuthenticationPrincipal Jwt jwt,
+                                                                @PathVariable String workspaceId,
+                                                                @PathVariable UUID id) {
+        UUID ws = workspace(jwt, workspaceId);
+        return ResponseEntity.ok(facade.render(service.duplicate(ws, id, jwt.getSubject())));
+    }
+
+    @PostMapping("/{id}/links")
+    public ResponseEntity<FormLinkResponse> createLink(@AuthenticationPrincipal Jwt jwt,
+                                                       @PathVariable String workspaceId,
+                                                       @PathVariable UUID id,
+                                                       @Valid @RequestBody FormLinkRequest request) {
+        UUID ws = workspace(jwt, workspaceId);
+        FormLinkResponse body = formAssignmentService.createLink(ws, id, request.patientId(), request.email(),
+                request.expiresInHours(), jwt.getSubject());
+        return ResponseEntity.status(HttpStatus.CREATED).body(body);
+    }
+
+    @GetMapping("/{id}/sent-forms")
+    public Paginated<SentFormListItem> sentForms(@AuthenticationPrincipal Jwt jwt,
+                                                 @PathVariable String workspaceId,
+                                                 @PathVariable UUID id,
+                                                 @RequestParam(required = false) String recipientId,
+                                                 @RequestParam(defaultValue = "1") int page,
+                                                 @RequestParam(defaultValue = "20") int size) {
+        service.requireInWorkspace(workspace(jwt, workspaceId), id);
+        return sentFormQueryService.list(id, recipientId, page, size);
+    }
+
+    @GetMapping("/{id}/sent-forms/{sentFormId}")
+    public SentFormPreview sentFormPreview(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+                                           @PathVariable UUID id, @PathVariable UUID sentFormId) {
+        service.requireInWorkspace(workspace(jwt, workspaceId), id);
+        return sentFormQueryService.preview(id, sentFormId);
+    }
+
+    @PostMapping("/{id}/sent-forms/{sentFormId}/pdf/retry")
+    public ResponseEntity<PdfStatusResponse> retrySentFormPdf(@AuthenticationPrincipal Jwt jwt,
+                                                              @PathVariable String workspaceId,
+                                                              @PathVariable UUID id, @PathVariable UUID sentFormId) {
+        service.requireInWorkspace(workspace(jwt, workspaceId), id);
+        return ResponseEntity.accepted().body(new PdfStatusResponse(pdfService.retry(id, sentFormId).name()));
+    }
+
+    @PostMapping("/component")
+    public ResponseEntity<SavedComponentResponse> createComponent(@AuthenticationPrincipal Jwt jwt,
+                                                                  @PathVariable String workspaceId,
+                                                                  @Valid @RequestBody SavedComponentRequest request) {
+        UUID ws = workspace(jwt, workspaceId);
+        SavedComponentResponse body = savedComponentService.create(ws, request, jwt.getSubject());
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}").buildAndExpand(body.id()).toUri();
+        return ResponseEntity.created(location).body(body);
+    }
+
+    @GetMapping("/component")
+    public List<SavedComponentResponse> listComponents(@AuthenticationPrincipal Jwt jwt,
+                                                       @PathVariable String workspaceId) {
+        return savedComponentService.list(workspace(jwt, workspaceId));
+    }
+
+    @GetMapping("/component/{id}")
+    public SavedComponentResponse getComponent(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+                                               @PathVariable UUID id) {
+        return savedComponentService.get(workspace(jwt, workspaceId), id);
+    }
+
+    @DeleteMapping("/component/{id}")
+    public ResponseEntity<Void> deleteComponent(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+                                                @PathVariable UUID id) {
+        savedComponentService.delete(workspace(jwt, workspaceId), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    private UUID workspace(Jwt jwt, String publicWorkspaceId) {
+        UUID userId = currentUserService.resolve(jwt).getId();
+        return workspaceAccessService.requireMember(userId, publicWorkspaceId).workspace().getId();
+    }
 
     private Map<String, MultipartFile> toFileMap(MultiValueMap<String, MultipartFile> parts) {
         Map<String, MultipartFile> files = new LinkedHashMap<>();
@@ -126,85 +216,4 @@ public class FormTemplateController {
         });
         return files;
     }
-    @PostMapping("/{id}/activate")
-    public FormTemplateDetailResponse activate(@PathVariable UUID id) {
-        return facade.render(service.activate(id));
-    }
-
-    @PostMapping("/{id}/deactivate")
-    public FormTemplateDetailResponse deactivate(@PathVariable UUID id) {
-        return facade.render(service.deactivate(id));
-    }
-
-    @PostMapping("/{id}/duplicate")
-    public ResponseEntity<FormTemplateDetailResponse> duplicate(@PathVariable UUID id) {
-        return ResponseEntity.ok(facade.render(service.duplicate(id)));
-    }
-
-    @PostMapping("/{id}/links")
-    public ResponseEntity<FormLinkResponse> createLink(@PathVariable UUID id,
-                                                       @Valid @RequestBody FormLinkRequest request,
-                                                       @AuthenticationPrincipal Jwt jwt) {
-        FormLinkResponse body = formAssignmentService.createLink(id, request.patientId(), request.email(),
-                request.expiresInHours(), jwt.getSubject());
-        return ResponseEntity.status(HttpStatus.CREATED).body(body);
-    }
-
-
-    @GetMapping("/{id}/sent-forms")
-    public Paginated<SentFormListItem> sentForms(@PathVariable UUID id,
-                                                 @RequestParam(required = false) String recipientId,
-                                                 @RequestParam(defaultValue = "1") int page,
-                                                 @RequestParam(defaultValue = "20") int size) {
-        return sentFormQueryService.list(id, recipientId, page, size);
-    }
-
-
-    @GetMapping("/{id}/sent-forms/{sentFormId}")
-    public SentFormPreview sentFormPreview(@PathVariable UUID id, @PathVariable UUID sentFormId) {
-        return sentFormQueryService.preview(id, sentFormId);
-    }
-    @PostMapping("/{id}/sent-forms/{sentFormId}/pdf/retry")
-    public ResponseEntity<PdfStatusResponse> retrySentFormPdf(@PathVariable UUID id, @PathVariable UUID sentFormId) {
-        return ResponseEntity.accepted().body(new PdfStatusResponse(pdfService.retry(id, sentFormId).name()));
-    }
-
-    @PostMapping("/component")
-    public ResponseEntity<SavedComponentResponse> create(@Valid @RequestBody SavedComponentRequest request,
-                                                         HttpServletRequest httpServletRequest) {
-        String userId = getUserId(httpServletRequest);
-        SavedComponentResponse body = savedComponentService.create(request, userId);
-        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{id}").buildAndExpand(body.id()).toUri();
-        return ResponseEntity.created(location).body(body);
-    }
-
-    @GetMapping("/component")
-    public List<SavedComponentResponse> list() {
-        return savedComponentService.list();
-    }
-
-    @GetMapping("/component/{id}")
-    public SavedComponentResponse getComponent(@PathVariable UUID id) {
-        return savedComponentService.get(id);
-    }
-
-    @DeleteMapping("component/{id}")
-    public ResponseEntity<Void> delete(@PathVariable UUID id) {
-        savedComponentService.delete(id);
-        return ResponseEntity.noContent().build();
-    }
-
-    private String getUserId(HttpServletRequest request) {
-        try {
-            return request.getHeader("X-User-ID");
-        } catch (ValidationException e) {
-            throw new ValidationException(e.getMessage());
-        } catch (ResourceCreationException e) {
-            throw new ResourceCreationException(e.getMessage());
-        } catch (Exception e) {
-            throw new RuntimeException(e.getMessage(), e);
-        }
-    }
-
 }

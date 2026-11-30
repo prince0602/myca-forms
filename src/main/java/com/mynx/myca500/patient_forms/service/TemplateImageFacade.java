@@ -34,12 +34,12 @@ public class TemplateImageFacade {
 
     private record Prepared(SaveFormTemplateRequest request, Collection<String> newFiles) {}
 
-    public FormTemplateDetailResponse create(SaveFormTemplateRequest req,
+    public FormTemplateDetailResponse create(UUID workspaceId, SaveFormTemplateRequest req,
                                              Map<String, MultipartFile> files, String userId) {
         Prepared p = prepare(req, files);
         FormTemplateDetailResponse saved;
         try {
-            saved = service.create(p.request(), userId);
+            saved = service.create(workspaceId, p.request(), userId);
         } catch (RuntimeException ex) {
             uploader.deleteQuietly(p.newFiles());
             throw ex;
@@ -47,12 +47,12 @@ public class TemplateImageFacade {
         return render(saved);
     }
 
-    public FormTemplateDetailResponse update(UUID id, SaveFormTemplateRequest req,
-                                             Map<String, MultipartFile> files) {
+    public FormTemplateDetailResponse update(UUID workspaceId, UUID id, SaveFormTemplateRequest req,
+                                             Map<String, MultipartFile> files, String userId) {
         Prepared p = prepare(req, files);
         FormTemplateDetailResponse saved;
         try {
-            saved = service.update(id, p.request());
+            saved = service.update(workspaceId, id, p.request(), userId);
         } catch (RuntimeException ex) {
             uploader.deleteQuietly(p.newFiles());
             throw ex;
@@ -60,7 +60,7 @@ public class TemplateImageFacade {
         return render(saved);
     }
 
-    public FormTemplateDetailResponse get(UUID id)        { return render(service.get(id)); }
+    public FormTemplateDetailResponse get(UUID workspaceId, UUID id) { return render(service.get(workspaceId, id)); }
 
 
     public FormTemplateDetailResponse render(FormTemplateDetailResponse r) {

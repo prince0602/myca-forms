@@ -45,7 +45,7 @@ public class FormTemplateService {
 
 
     @Transactional(readOnly = true)
-    public Paginated<FormTemplateListItem> list(int page, int size) {
+    public Paginated<FormTemplateListItem> list(UUID workspaceId, int page, int size) {
 
         PageRequest pageable = PageRequest.of(
                 Math.max(page - 1, 0),
@@ -53,9 +53,8 @@ public class FormTemplateService {
                 Sort.by(Sort.Direction.DESC, "updatedAt")
         );
 
-        Page<FormTemplate> result = templates.findAll(pageable);
+        Page<FormTemplate> result = templates.findByWorkspaceId(workspaceId, pageable);
 
-        // One grouped query for the whole page; templates never sent are absent and count as 0.
         Map<UUID, Long> sentCounts = sentCounts(result.getContent());
 
         List<FormTemplateListItem> items = result.getContent()
@@ -77,23 +76,24 @@ public class FormTemplateService {
     }
 
     @Transactional(readOnly = true)
-    public FormTemplateDetailResponse get(UUID id) {
-        FormTemplate t = find(id);
+    public FormTemplateDetailResponse get(UUID workspaceId, UUID id) {
+        FormTemplate t = find(workspaceId, id);
         return mapper.toDetail(t, currentVersion(t));
     }
 
 
     @Transactional
-    public FormTemplateDetailResponse create(SaveFormTemplateRequest req, String userId) {
+    public FormTemplateDetailResponse create(UUID workspaceId, SaveFormTemplateRequest req, String userId) {
 
         FormTemplatePayload p = req.payload();
         List<FormFieldDto> fields = validator.validateAndNormalize(p);
         boolean activate = req.mode() == SaveMode.SAVE_AND_ACTIVATE;
-        if (activate && templates.existsByStatusAndNameIgnoreCase(TemplateStatus.ACTIVE, p.label())) {
+        if (activate && templates.existsByWorkspaceIdAndStatusAndNameIgnoreCase(workspaceId, TemplateStatus.ACTIVE, p.label())) {
             throw ApiException.conflict(NAME_IN_USE);
         }
 
         FormTemplate t = new FormTemplate();
+        t.setWorkspaceId(workspaceId);
         t.setName(p.label());
         t.setDescription(p.description());
         t.setStatus(activate ? TemplateStatus.ACTIVE : TemplateStatus.INACTIVE);
@@ -107,8 +107,8 @@ public class FormTemplateService {
     }
 
     @Transactional
-    public FormTemplateDetailResponse update(UUID id, SaveFormTemplateRequest req) {
-        FormTemplate t = find(id);
+    public FormTemplateDetailResponse update(UUID workspaceId, UUID id, SaveFormTemplateRequest req, String userId) {
+        FormTemplate t = find(workspaceId, id);
         if (req.baseVersion() == null) {
             throw ApiException.badRequest(List.of("baseVersion is required when editing a template"));
         }
@@ -119,13 +119,14 @@ public class FormTemplateService {
         FormTemplatePayload p = req.payload();
         List<FormFieldDto> fields = validator.validateAndNormalize(p);
         boolean activate = req.mode() == SaveMode.SAVE_AND_ACTIVATE;
-        if ((activate || t.getStatus() == TemplateStatus.ACTIVE) && nameTakenByOther(p.label(), id)) {
+        if ((activate || t.getStatus() == TemplateStatus.ACTIVE) && nameTakenByOther(workspaceId, p.label(), id)) {
             throw ApiException.conflict(NAME_IN_USE);
         }
 
         t.setName(p.label());
         t.setDescription(p.description());
         t.setCurrentVersion(t.getCurrentVersion() + 1);
+        t.setUpdatedBy(userId);
         if (activate) {
             t.setStatus(TemplateStatus.ACTIVE);
         }
@@ -136,11 +137,11 @@ public class FormTemplateService {
     }
 
     @Transactional
-    public FormTemplateDetailResponse activate(UUID id) {
+    public FormTemplateDetailResponse activate(UUID workspaceId, UUID id) {
 
-        FormTemplate t = find(id);
+        FormTemplate t = find(workspaceId, id);
         if (t.getStatus() != TemplateStatus.ACTIVE) {
-            if (nameTakenByOther(t.getName(), id)) {
+            if (nameTakenByOther(workspaceId, t.getName(), id)) {
                 throw ApiException.conflict(NAME_IN_USE);
             }
             t.setStatus(TemplateStatus.ACTIVE);
@@ -151,9 +152,9 @@ public class FormTemplateService {
     }
 
     @Transactional
-    public FormTemplateDetailResponse deactivate(UUID id) {
+    public FormTemplateDetailResponse deactivate(UUID workspaceId, UUID id) {
 
-        FormTemplate t = find(id);
+        FormTemplate t = find(workspaceId, id);
         if (t.getStatus() != TemplateStatus.INACTIVE) {
             t.setStatus(TemplateStatus.INACTIVE);
             templates.saveAndFlush(t);
@@ -163,11 +164,14 @@ public class FormTemplateService {
     }
 
     @Transactional
-    public FormTemplateDetailResponse duplicate(UUID id) {
-        FormTemplate source = find(id);
+    public FormTemplateDetailResponse duplicate(UUID workspaceId, UUID id, String userId) {
+        FormTemplate source = find(workspaceId, id);
         FormTemplateVersion sourceVersion = currentVersion(source);
 
         FormTemplate copy = new FormTemplate();
+        copy.setWorkspaceId(workspaceId);
+        copy.setCreatedBy(userId);
+        copy.setUpdatedBy(userId);
         copy.setName(source.getName() + " - copy");
         copy.setDescription(source.getDescription());
         copy.setStatus(TemplateStatus.INACTIVE);
@@ -186,8 +190,14 @@ public class FormTemplateService {
     }
 
 
-    private FormTemplate find(UUID id) {
-        return templates.findById(id).orElseThrow(() -> ApiException.notFound("Template not found: " + id));
+    public void requireInWorkspace(UUID workspaceId, UUID id) {
+        if (!templates.existsByIdAndWorkspaceId(id, workspaceId)) {
+            throw ApiException.notFound("Template not found: " + id);
+        }
+    }
+
+    private FormTemplate find(UUID workspaceId, UUID id) {
+        return templates.findByIdAndWorkspaceId(id, workspaceId).orElseThrow(() -> ApiException.notFound("Template not found: " + id));
     }
 
     private FormTemplateVersion currentVersion(FormTemplate t) {
@@ -196,8 +206,8 @@ public class FormTemplateService {
                         "Missing version " + t.getCurrentVersion() + " for template " + t.getId()));
     }
 
-    private boolean nameTakenByOther(String name, UUID selfId) {
-        return templates.existsByStatusAndNameIgnoreCaseAndIdNot(TemplateStatus.ACTIVE, name, selfId);
+    private boolean nameTakenByOther(UUID workspaceId, String name, UUID selfId) {
+        return templates.existsByWorkspaceIdAndStatusAndNameIgnoreCaseAndIdNot(workspaceId, TemplateStatus.ACTIVE, name, selfId);
     }
 
     private FormTemplateVersion saveVersion(FormTemplate t, FormTemplatePayload p, List<FormFieldDto> fields) {

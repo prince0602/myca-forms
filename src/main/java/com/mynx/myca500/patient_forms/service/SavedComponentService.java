@@ -19,12 +19,13 @@ public class SavedComponentService {
     private final SavedComponentRepository components;
 
     @Transactional
-    public SavedComponentResponse create(SavedComponentRequest req, String userId) {
-        if (components.existsByNameIgnoreCase(req.name())) {
+    public SavedComponentResponse create(UUID workspaceId, SavedComponentRequest req, String userId) {
+        if (components.existsByWorkspaceIdAndNameIgnoreCase(workspaceId, req.name())) {
             throw ApiException.conflict("A component with this name already exists");
         }
 
         SavedComponent c = new SavedComponent();
+        c.setWorkspaceId(workspaceId);
         c.setName(req.name());
         c.setContent(req.content());
         c.setFields(req.fields());
@@ -33,23 +34,22 @@ public class SavedComponentService {
     }
 
     @Transactional(readOnly = true)
-    public List<SavedComponentResponse> list() {
-        return components.findAllByOrderByNameAsc().stream().map(this::toResponse).toList();
+    public List<SavedComponentResponse> list(UUID workspaceId) {
+        return components.findAllByWorkspaceIdOrderByNameAsc(workspaceId).stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
-    public SavedComponentResponse get(UUID id) {
-        return toResponse(find(id));
+    public SavedComponentResponse get(UUID workspaceId, UUID id) {
+        return toResponse(find(workspaceId, id));
     }
 
-    /** Hard delete is safe: templates get a copy of the fields when a component is added, not a reference. */
     @Transactional
-    public void delete(UUID id) {
-        components.delete(find(id));
+    public void delete(UUID workspaceId, UUID id) {
+        components.delete(find(workspaceId, id));
     }
 
-    private SavedComponent find(UUID id) {
-        return components.findById(id)
+    private SavedComponent find(UUID workspaceId, UUID id) {
+        return components.findByIdAndWorkspaceId(id, workspaceId)
                 .orElseThrow(() -> ApiException.notFound("Component not found: " + id));
     }
 
