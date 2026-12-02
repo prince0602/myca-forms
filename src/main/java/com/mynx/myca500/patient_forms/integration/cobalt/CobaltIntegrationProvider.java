@@ -13,6 +13,7 @@ import com.mynx.myca500.patient_forms.integration.ProviderPatient;
 import com.mynx.myca500.patient_forms.integration.ProviderPatientPage;
 import lombok.extern.slf4j.Slf4j;
 import com.mynx.myca500.patient_forms.config.ConditionalOnNonBlankProperty;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
@@ -53,6 +54,7 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
 
     private final RestClient client;
 
+    @Autowired
     public CobaltIntegrationProvider(CobaltProperties properties) {
         this(RestClient.builder().requestFactory(timeouts(properties)), properties);
     }
