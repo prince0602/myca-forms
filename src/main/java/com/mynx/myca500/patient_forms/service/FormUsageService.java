@@ -19,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.UUID;
 
 
@@ -57,12 +60,14 @@ public class FormUsageService {
     void rolloverIfDue(Workspace workspace, Instant now) {
         if (BillingCycleUtil.isRefreshDue(workspace.getUsageRefreshAt(), now)) {
             workspace.setFormsUsed(0);
+            workspace.setLookupsUsed(0);
             workspace.setUsageRefreshAt(BillingCycleUtil.nextRefreshAfter(workspace.getBillingAnchorAt(), now));
         }
     }
     void startNewCycle(Workspace workspace, Instant now) {
         workspace.setBillingAnchorAt(now);
         workspace.setFormsUsed(0);
+        workspace.setLookupsUsed(0);
         workspace.setUsageRefreshAt(BillingCycleUtil.nextRefreshAfter(now, now));
     }
 
@@ -75,6 +80,15 @@ public class FormUsageService {
         return planLimitRepository.findById(plan)
                 .map(PlanLimit::getMonthlyLimit)
                 .orElseThrow(() -> new IllegalStateException("No plan_limits row for plan " + plan));
+    }
+
+    public Map<Plan, Integer> planDefaults(Collection<Plan> plans) {
+        if (plans.isEmpty()) {
+            return Map.of();
+        }
+        Map<Plan, Integer> defaults = new EnumMap<>(Plan.class);
+        planLimitRepository.findAllById(plans).forEach(l -> defaults.put(l.getPlan(), l.getMonthlyLimit()));
+        return defaults;
     }
 
     @Transactional(readOnly = true)

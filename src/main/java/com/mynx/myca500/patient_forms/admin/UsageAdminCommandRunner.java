@@ -25,11 +25,11 @@ public class UsageAdminCommandRunner implements ApplicationRunner {
     static final String USAGE = """
             Commands (all except 'show' require --reason and --operator=<your app user email>):
               show                --workspace=K7M2QX
-              set-plan-default    --plan=FREE|PLUS --limit=N
+              set-plan-default    --plan=FREE|PLUS|PRO --limit=N
               set-custom-limit    --workspace=K7M2QX --limit=N
               remove-custom-limit --workspace=K7M2QX
               grant-bonus         --workspace=K7M2QX --amount=N
-              set-plan            --workspace=K7M2QX --plan=FREE|PLUS [--interval=MONTHLY|ANNUAL]
+              set-plan            --workspace=K7M2QX --plan=FREE|PLUS|PRO [--interval=MONTHLY|ANNUAL]
             """;
 
     private final UsageAdminService adminService;

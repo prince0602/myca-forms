@@ -52,6 +52,9 @@ public class Workspace {
     @Column(name = "forms_used", nullable = false)
     private int formsUsed;
 
+    @Column(name = "lookups_used", nullable = false)
+    private int lookupsUsed;
+
     @Column(name = "usage_refresh_at")
     private Instant usageRefreshAt;
 

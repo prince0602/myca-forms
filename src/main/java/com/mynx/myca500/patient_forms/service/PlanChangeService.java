@@ -29,6 +29,7 @@ public class PlanChangeService {
     private final FormUsageService formUsageService;
     private final WorkspacePaymentRepository paymentRepository;
     private final AuditService auditService;
+    private final IntegrationConnectionService integrationConnectionService;
     private final Clock clock;
 
 
@@ -38,6 +39,9 @@ public class PlanChangeService {
         Workspace workspace = formUsageService.lock(workspaceId);
         if (workspace.getPlan() == target) {
             throw new BusinessException(ErrorCode.ALREADY_ON_PLAN);
+        }
+        if (!target.isHigherThan(workspace.getPlan())) {
+            throw new BusinessException(ErrorCode.PLAN_DOWNGRADE_NOT_SUPPORTED);
         }
         Instant now = clock.instant();
 
@@ -73,7 +77,13 @@ public class PlanChangeService {
         Map<String, Object> details = new HashMap<>();
         details.put("oldPlan", workspace.getPlan().name());
         details.put("oldCustomMonthlyLimit", String.valueOf(workspace.getCustomMonthlyLimit()));
+        boolean losesIntegrations = workspace.getPlan().allowsIntegrations() && !target.allowsIntegrations();
         applyPlan(workspace, target, interval, clock.instant());
+        if (losesIntegrations) {
+
+            integrationConnectionService.disconnectForPlanChange(workspace.getId(), workspace.getPublicId());
+            details.put("integrationDisconnected", true);
+        }
         details.put("newPlan", target.name());
         details.put("newCustomMonthlyLimit", String.valueOf(workspace.getCustomMonthlyLimit()));
         return details;

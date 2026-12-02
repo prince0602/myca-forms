@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.Map;
 import java.util.Optional;
 
 @Slf4j
@@ -33,6 +34,7 @@ public class BillingService {
     private final PlanChangeService planChangeService;
     private final WorkspacePaymentRepository paymentRepository;
     private final ObjectProvider<PaymentGateway> paymentGateway;
+    private final LookupUsageService lookupUsageService;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -58,6 +60,9 @@ public class BillingService {
         if (workspace.getPlan() == price.plan()) {
             throw new BusinessException(ErrorCode.ALREADY_ON_PLAN);
         }
+        if (!price.plan().isHigherThan(workspace.getPlan())) {
+            throw new BusinessException(ErrorCode.PLAN_DOWNGRADE_NOT_SUPPORTED);
+        }
 
         PaymentGateway gateway = paymentGateway.getIfAvailable();
         if (gateway == null) {
@@ -71,7 +76,8 @@ public class BillingService {
                     price.interval(), payment, owner.getId());
             return toResponse(upgraded);
         } catch (BusinessException e) {
-            if (e.getErrorCode() == ErrorCode.ALREADY_ON_PLAN) {
+            if (e.getErrorCode() == ErrorCode.ALREADY_ON_PLAN
+                    || e.getErrorCode() == ErrorCode.PLAN_DOWNGRADE_NOT_SUPPORTED) {
                 refundQuietly(gateway, reference);
             }
             throw e;
@@ -79,8 +85,9 @@ public class BillingService {
     }
 
     private WorkspaceUsageResponse toResponse(Workspace workspace) {
-        int plusDefault = workspace.getPlan() == Plan.FREE ? formUsageService.planDefault(Plan.PLUS) : 0;
-        return WorkspaceUsageResponse.from(formUsageService.snapshot(workspace), plusDefault, clock.instant());
+        Map<Plan, Integer> higherPlanDefaults = formUsageService.planDefaults(workspace.getPlan().higherPlans());
+        return WorkspaceUsageResponse.from(formUsageService.snapshot(workspace), higherPlanDefaults,
+                lookupUsageService.current(workspace), clock.instant());
     }
 
     private static void refundQuietly(PaymentGateway gateway, String reference) {

@@ -43,9 +43,23 @@ public enum ErrorCode {
     PLAN_SEAT_LIMIT_REACHED(HttpStatus.FORBIDDEN, "This workspace has reached the maximum number of users for its plan."),
     PLAN_NOT_PURCHASABLE(HttpStatus.UNPROCESSABLE_ENTITY, "This plan cannot be purchased in the app."),
     ALREADY_ON_PLAN(HttpStatus.CONFLICT, "This workspace is already on this plan."),
+    PLAN_DOWNGRADE_NOT_SUPPORTED(HttpStatus.CONFLICT, "This workspace is already on a higher plan. Contact support to change plans."),
     PAYMENT_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "Card payments are not available right now."),
     PAYMENT_VERIFICATION_FAILED(HttpStatus.PAYMENT_REQUIRED, "The card payment could not be verified."),
-    PAYMENT_ALREADY_USED(HttpStatus.CONFLICT, "This payment has already been used.");
+    PAYMENT_ALREADY_USED(HttpStatus.CONFLICT, "This payment has already been used."),
+
+    INTEGRATIONS_NOT_ON_PLAN(HttpStatus.FORBIDDEN, "Integrations are available on the Pro plan. Upgrade to connect your EMR."),
+    INTEGRATIONS_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "Integrations are not available right now."),
+    INTEGRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Integration not found."),
+    INTEGRATION_ALREADY_ACTIVE(HttpStatus.CONFLICT, "This workspace already has an integration. Disconnect it before starting a new one."),
+    INTEGRATION_INVALID_STATE(HttpStatus.CONFLICT, "This integration is not ready for this step."),
+    INTEGRATION_PRODUCT_NOT_AVAILABLE(HttpStatus.UNPROCESSABLE_ENTITY, "This EMR is not available yet."),
+    INTEGRATION_LOGIN_MODE_NOT_AVAILABLE(HttpStatus.UNPROCESSABLE_ENTITY, "Emailing a secure link to a colleague is not available yet. Choose to enter the EMR login yourself."),
+    INTEGRATION_LINK_FAILED(HttpStatus.UNPROCESSABLE_ENTITY, "The EMR login could not be completed. Check the EMR address and try again."),
+    INTEGRATION_NOT_CONNECTED(HttpStatus.CONFLICT, "This workspace has no connected EMR."),
+    INTEGRATION_NEEDS_ATTENTION(HttpStatus.CONFLICT, "The connection to your EMR needs attention. Ask the workspace owner to enter the EMR login again."),
+    INTEGRATION_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "Your EMR could not be reached. Try again in a few minutes."),
+    LOOKUP_LIMIT_REACHED(HttpStatus.FORBIDDEN, "This workspace has used all of its EMR searches for this month. Searching your saved recipients still works.");
 
     private final HttpStatus status;
     private final String message;

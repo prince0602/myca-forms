@@ -10,5 +10,6 @@ import java.util.UUID;
 public record SendFormToRecipientRequest(
         @NotNull UUID templateId,
         @Positive Integer expiresInHours,
-        @NotNull @Valid RecipientDetails recipient) {
+        @NotNull @Valid RecipientDetails recipient,
+        UUID recipientId) {
 }

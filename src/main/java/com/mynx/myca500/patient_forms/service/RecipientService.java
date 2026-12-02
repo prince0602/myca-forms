@@ -21,6 +21,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -33,15 +34,20 @@ public class RecipientService {
     private final RecipientRepository recipientRepository;
     private final WorkspaceAccessService workspaceAccessService;
     private final FormAssignmentService formAssignmentService;
+    private final Clock clock;
 
 
     public SendFormResponse sendForm(User user, String publicWorkspaceId, SendFormToRecipientRequest request,
                                      String sentBy) {
         WorkspaceAccess access = workspaceAccessService.requireMember(user.getId(), publicWorkspaceId);
-        Recipient recipient = upsert(access.workspace().getId(), user.getId(), request.recipient());
-        FormLinkResponse link = formAssignmentService.createLinkForWorkspace(access.workspace().getId(),
+        UUID workspaceId = access.workspace().getId();
+        Recipient recipient = request.recipientId() != null
+                ? usePicked(workspaceId, user.getId(), request.recipientId(), request.recipient())
+                : upsert(workspaceId, user.getId(), request.recipient());
+        FormLinkResponse link = formAssignmentService.createLinkForWorkspace(workspaceId,
                 request.templateId(), recipient.getId().toString(), recipient.getEmail(),
                 request.expiresInHours(), sentBy);
+        recipientRepository.markSent(recipient.getId(), clock.instant());
         return new SendFormResponse(link.sentFormId(), recipient.getId().toString(), link.templateVersion(),
                 link.expiresAt(), link.emailMessageId());
     }
@@ -64,9 +70,8 @@ public class RecipientService {
                 Math.min(Math.max(size, 1), 100),
                 Sort.by(Sort.Direction.DESC, "createdAt", "id"));
 
-        Page<Recipient> result = recipientRepository
-                .findByWorkspaceIdAndFirstNameContainingIgnoreCaseAndLastNameContainingIgnoreCaseAndEmailContainingIgnoreCase(
-                        access.workspace().getId(), filter(firstName), filter(lastName), filter(email), pageable);
+        Page<Recipient> result = recipientRepository.findListed(
+                access.workspace().getId(), filter(firstName), filter(lastName), filter(email), pageable);
         List<RecipientResponse> items = result.getContent().stream()
                 .map(r -> RecipientResponse.from(r, publicWorkspaceId)).toList();
         return new Paginated<>(items, result.getTotalElements());
@@ -74,6 +79,35 @@ public class RecipientService {
 
     private static String filter(String value) {
         return value == null ? "" : value.trim();
+    }
+
+
+    Recipient usePicked(UUID workspaceId, UUID userId, UUID recipientId, RecipientDetails details) {
+        Recipient picked = recipientRepository.findByIdAndWorkspaceId(recipientId, workspaceId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RECIPIENT_NOT_FOUND));
+        String email = EmailUtil.normalize(details.email());
+        if (picked.getEmail() != null && !picked.getEmail().equals(email)) {
+            return upsert(workspaceId, userId, details);
+        }
+        boolean changed = applyOptionalFields(picked, details);
+        if (picked.getEmail() == null) {
+            Optional<Recipient> sameIdentity = recipientRepository.findIdentity(workspaceId, email,
+                    picked.getFirstName(), picked.getLastName());
+            if (sameIdentity.isPresent()) {
+                return sameIdentity.get();
+            }
+            picked.setEmail(email);
+            changed = true;
+        }
+        if (!changed) {
+            return picked;
+        }
+        try {
+            return recipientRepository.saveAndFlush(picked);
+        } catch (DataIntegrityViolationException e) {
+            return recipientRepository.findIdentity(workspaceId, email, picked.getFirstName(), picked.getLastName())
+                    .orElseThrow(() -> e);
+        }
     }
 
     Recipient upsert(UUID workspaceId, UUID userId, RecipientDetails details) {

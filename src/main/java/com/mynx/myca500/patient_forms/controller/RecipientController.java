@@ -1,11 +1,14 @@
 package com.mynx.myca500.patient_forms.controller;
 
 import com.mynx.myca500.patient_forms.dto.Paginated;
+import com.mynx.myca500.patient_forms.dto.request.RecipientSearchRequest;
 import com.mynx.myca500.patient_forms.dto.request.SendFormToRecipientRequest;
 import com.mynx.myca500.patient_forms.dto.response.RecipientResponse;
+import com.mynx.myca500.patient_forms.dto.response.RecipientSearchResponse;
 import com.mynx.myca500.patient_forms.dto.response.SendFormResponse;
 import com.mynx.myca500.patient_forms.entity.User;
 import com.mynx.myca500.patient_forms.service.CurrentUserService;
+import com.mynx.myca500.patient_forms.service.RecipientSearchService;
 import com.mynx.myca500.patient_forms.service.RecipientService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,12 +29,20 @@ public class RecipientController {
 
     private final CurrentUserService currentUserService;
     private final RecipientService recipientService;
+    private final RecipientSearchService recipientSearchService;
 
     @PostMapping("/send-form")
     public SendFormResponse sendForm(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
                                      @Valid @RequestBody SendFormToRecipientRequest request) {
         User user = currentUserService.resolve(jwt);
         return recipientService.sendForm(user, workspaceId, request, jwt.getSubject());
+    }
+
+    @PostMapping("/search")
+    public RecipientSearchResponse search(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+                                          @Valid @RequestBody RecipientSearchRequest request) {
+        User user = currentUserService.resolve(jwt);
+        return recipientSearchService.search(user, workspaceId, request);
     }
 
     @GetMapping
