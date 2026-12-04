@@ -93,6 +93,12 @@ public class IntegrationConnectionService {
     @Transactional
     public IntegrationConnection storeLogin(UUID connectionId, String encryptedAccessToken, UUID ownerId,
                                             String workspacePublicId) {
+        return storeLogin(connectionId, encryptedAccessToken, ownerId, workspacePublicId, Map.of());
+    }
+
+    @Transactional
+    public IntegrationConnection storeLogin(UUID connectionId, String encryptedAccessToken, UUID ownerId,
+                                            String workspacePublicId, Map<String, Object> extraAuditDetails) {
         IntegrationConnection c = connectionRepository.findById(connectionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INTEGRATION_NOT_FOUND));
         if (c.getStatus() == IntegrationStatus.DISCONNECTED) {
@@ -103,8 +109,11 @@ public class IntegrationConnectionService {
         c.setStatus(IntegrationStatus.LOGIN_ENTERED);
         c.setNeedsAttention(false);
         c.setLoginEnteredAt(clock.instant());
+        Map<String, Object> details = new HashMap<>(extraAuditDetails);
+        details.put("connectionId", c.getId().toString());
+        details.put("reconnect", reconnect);
         auditService.record(AuditAction.INTEGRATION_LOGIN_ENTERED, ownerId, c.getWorkspaceId(), workspacePublicId,
-                Map.of("connectionId", c.getId().toString(), "reconnect", reconnect));
+                details);
         return c;
     }
 

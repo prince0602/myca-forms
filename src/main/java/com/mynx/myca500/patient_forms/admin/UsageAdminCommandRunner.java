@@ -22,6 +22,8 @@ import java.util.Locale;
 @ConditionalOnProperty(prefix = "usage-admin", name = "command")
 public class UsageAdminCommandRunner implements ApplicationRunner {
 
+    static final String ACCESS_TOKEN_ENV = "INTEGRATION_ACCESS_TOKEN";
+
     static final String USAGE = """
             Commands (all except 'show' require --reason and --operator=<your app user email>):
               show                --workspace=K7M2QX
@@ -30,9 +32,11 @@ public class UsageAdminCommandRunner implements ApplicationRunner {
               remove-custom-limit --workspace=K7M2QX
               grant-bonus         --workspace=K7M2QX --amount=N
               set-plan            --workspace=K7M2QX --plan=FREE|PLUS|PRO [--interval=MONTHLY|ANNUAL]
+              import-integration-token --workspace=K7M2QX   (token read from env var INTEGRATION_ACCESS_TOKEN)
             """;
 
     private final UsageAdminService adminService;
+    private final IntegrationAdminService integrationAdminService;
     private final ConfigurableApplicationContext context;
 
     @Override
@@ -65,6 +69,8 @@ public class UsageAdminCommandRunner implements ApplicationRunner {
             case "remove-custom-limit" -> adminService.removeCustomLimit(required(args, "workspace"), operator);
             case "grant-bonus" -> adminService.grantBonus(required(args, "workspace"), intArg(args, "amount"), operator);
             case "set-plan" -> adminService.setPlan(required(args, "workspace"), plan(args), interval(args), operator);
+            case "import-integration-token" -> integrationAdminService.importAccessToken(required(args, "workspace"),
+                    System.getenv(ACCESS_TOKEN_ENV), operator);
             default -> throw new IllegalArgumentException("Unknown command '" + command + "'");
         };
     }
