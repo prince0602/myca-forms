@@ -1,13 +1,13 @@
 package com.mynx.myca500.patient_forms.integration.cobalt;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
+//import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.mynx.myca500.patient_forms.enums.IntegrationProduct;
+//import com.mynx.myca500.patient_forms.enums.IntegrationProduct;
 import com.mynx.myca500.patient_forms.integration.IntegrationProvider;
 import com.mynx.myca500.patient_forms.integration.IntegrationProviderException;
 import com.mynx.myca500.patient_forms.integration.IntegrationProviderException.Reason;
-import com.mynx.myca500.patient_forms.integration.LinkSessionRequest;
+//import com.mynx.myca500.patient_forms.integration.LinkSessionRequest;
 import com.mynx.myca500.patient_forms.integration.PatientQuery;
 import com.mynx.myca500.patient_forms.integration.ProviderPatient;
 import com.mynx.myca500.patient_forms.integration.ProviderPatientPage;
@@ -50,12 +50,13 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
             "(\"[^\"]*(?:token|secret|password|client_id)[^\"]*\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"",
             Pattern.CASE_INSENSITIVE);
 
-    private static final Map<IntegrationProduct, String> EMR_NAMES = Map.of(
-            IntegrationProduct.ECLINICALWORKS, "eClinicalWorks",
-            IntegrationProduct.ATHENAHEALTH, "Athena",
-            IntegrationProduct.PRACTICE_FUSION, "PracticeFusion",
-            IntegrationProduct.MODMED_EMA, "ModmedEMA",
-            IntegrationProduct.MODMED_GASTRO, "ModmedGastro");
+
+//    private static final Map<IntegrationProduct, String> EMR_NAMES = Map.of(
+//            IntegrationProduct.ECLINICALWORKS, "eClinicalWorks",
+//            IntegrationProduct.ATHENAHEALTH, "Athena",
+//            IntegrationProduct.PRACTICE_FUSION, "PracticeFusion",
+//            IntegrationProduct.MODMED_EMA, "ModmedEMA",
+//            IntegrationProduct.MODMED_GASTRO, "ModmedGastro");
 
     private final RestClient client;
 
@@ -84,48 +85,61 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
         return factory;
     }
 
-    @Override
-    public String createLinkSession(LinkSessionRequest request) {
-        String emrName = EMR_NAMES.get(request.product());
-        if (emrName == null) {
-            throw new IllegalArgumentException("No EMR name mapped for " + request.product());
-        }
-        LinkTokenRequest payload = request.updateMode()
-                ? new LinkTokenRequest(request.userRef(), request.orgRef(), null, null, request.existingAccessToken())
-                : new LinkTokenRequest(request.userRef(), request.orgRef(), emrName, request.emrInstanceDomain(), null);
-        LinkTokenResponse body = call("link token create", true, () -> client.post()
-                .uri("/link/token/create")
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(payload)
-                .retrieve()
-                .body(LinkTokenResponse.class));
-        if (body == null || !Boolean.TRUE.equals(body.success()) || isBlank(body.token())) {
-            throw new IntegrationProviderException(Reason.REJECTED, "Link token create returned no token");
-        }
-        return body.token();
-    }
 
-    @Override
-    public String exchangeLinkToken(String publicToken) {
-        ExchangeResponse body = call("link token exchange", true, () -> client.get()
-                .uri(b -> b.path("/link/token/exchange").queryParam("public_token", "{t}").build(publicToken))
-                .retrieve()
-                .body(ExchangeResponse.class));
-        if (body == null || !Boolean.TRUE.equals(body.success()) || isBlank(body.token())) {
-            throw new IntegrationProviderException(Reason.REJECTED, "Link token exchange returned no access token");
-        }
-        return body.token();
-    }
+//    @Override
+//    public String createLinkSession(LinkSessionRequest request) {
+//        String emrName = EMR_NAMES.get(request.product());
+//        if (emrName == null) {
+//            throw new IllegalArgumentException("No EMR name mapped for " + request.product());
+//        }
+//        LinkTokenRequest payload = request.updateMode()
+//                ? new LinkTokenRequest(request.userRef(), request.orgRef(), null, null, request.existingAccessToken())
+//                : new LinkTokenRequest(request.userRef(), request.orgRef(), emrName, request.emrInstanceDomain(), null);
+//        LinkTokenResponse body = call("link token create", true, () -> client.post()
+//                .uri("/link/token/create")
+//                .contentType(MediaType.APPLICATION_JSON)
+//                .body(payload)
+//                .retrieve()
+//                .body(LinkTokenResponse.class));
+//        if (body == null || !Boolean.TRUE.equals(body.success()) || isBlank(body.token())) {
+//            throw new IntegrationProviderException(Reason.REJECTED, "Link token create returned no token");
+//        }
+//        return body.token();
+//    }
+
+//    @Override
+//    public String exchangeLinkToken(String publicToken) {
+//        ExchangeResponse body = call("link token exchange", true, () -> client.get()
+//                .uri(b -> b.path("/link/token/exchange").queryParam("public_token", "{t}").build(publicToken))
+//                .retrieve()
+//                .body(ExchangeResponse.class));
+//        if (body == null || !Boolean.TRUE.equals(body.success()) || isBlank(body.token())) {
+//            throw new IntegrationProviderException(Reason.REJECTED, "Link token exchange returned no access token");
+//        }
+//        return body.token();
+//    }
 
     @Override
     public ProviderPatientPage searchPatients(String accessToken, PatientQuery query) {
-        ResponseEntity<PatientsResponse> response = call("patients search", false, () -> client.get()
-                .uri(patientsUri(query))
-                .header("access_token", accessToken)
-                .retrieve()
-                .toEntity(PatientsResponse.class));
+        // Never log the query's names or date of birth: they are patient data.
+        log.info("EMR link provider patients search: GET /v1/patients page_size={} dob_filter={}",
+                query.pageSize(), query.dob() != null);
+        long started = System.nanoTime();
+        ResponseEntity<PatientsResponse> response;
+        try {
+            response = call("patients search", false, () -> client.get()
+                    .uri(patientsUri(query))
+                    .header("access_token", accessToken)
+                    .retrieve()
+                    .toEntity(PatientsResponse.class));
+        } catch (IntegrationProviderException e) {
+            log.warn("EMR link provider patients search failed after {} ms: {}", elapsedMs(started), e.getReason());
+            throw e;
+        }
         PatientsResponse body = response.getBody();
         if (body == null || !Boolean.TRUE.equals(body.success()) || body.patients() == null) {
+            log.warn("EMR link provider patients search returned HTTP {} in {} ms without a patient list (success={})",
+                    response.getStatusCode().value(), elapsedMs(started), body == null ? null : body.success());
             throw new IntegrationProviderException(Reason.UNAVAILABLE, "Patients search returned no patient list");
         }
         boolean degraded = hasAccessDeniedWarning(body.warnings(), response.getHeaders().get(WARNING_HEADER));
@@ -138,7 +152,15 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
                 .toList();
         long total = body.pagination() != null && body.pagination().totalCount() != null
                 ? body.pagination().totalCount() : patients.size();
+        int dropped = body.patients().size() - patients.size();
+        log.info("EMR link provider patients search returned HTTP {} in {} ms: {} patients (total {}, dropped without id {}), "
+                        + "warnings={}, degraded={}", response.getStatusCode().value(), elapsedMs(started),
+                patients.size(), total, dropped, body.warnings() == null ? 0 : body.warnings().size(), degraded);
         return new ProviderPatientPage(patients, total, degraded);
+    }
+
+    private static long elapsedMs(long startedNanos) {
+        return (System.nanoTime() - startedNanos) / 1_000_000;
     }
 
     private static Function<UriBuilder, URI> patientsUri(PatientQuery query) {
@@ -239,20 +261,21 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
     }
 
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    record LinkTokenRequest(@JsonProperty("user_id") String userId, @JsonProperty("org_id") String orgId,
-                            @JsonProperty("emr_name") String emrName,
-                            @JsonProperty("emr_instance_domain") String emrInstanceDomain,
-                            @JsonProperty("access_token") String accessToken) {
-    }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    record LinkTokenResponse(Boolean success, String token) {
-    }
+//    @JsonInclude(JsonInclude.Include.NON_NULL)
+//    record LinkTokenRequest(@JsonProperty("user_id") String userId, @JsonProperty("org_id") String orgId,
+//                            @JsonProperty("emr_name") String emrName,
+//                            @JsonProperty("emr_instance_domain") String emrInstanceDomain,
+//                            @JsonProperty("access_token") String accessToken) {
+//    }
 
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    record ExchangeResponse(Boolean success, String token) {
-    }
+//    @JsonIgnoreProperties(ignoreUnknown = true)
+//    record LinkTokenResponse(Boolean success, String token) {
+//    }
+
+//    @JsonIgnoreProperties(ignoreUnknown = true)
+//    record ExchangeResponse(Boolean success, String token) {
+//    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record PatientsResponse(Boolean success, List<CobaltPatient> patients, Pagination pagination,

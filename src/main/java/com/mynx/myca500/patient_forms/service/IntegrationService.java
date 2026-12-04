@@ -1,10 +1,10 @@
 package com.mynx.myca500.patient_forms.service;
 
 import com.mynx.myca500.patient_forms.dto.request.ActivateIntegrationRequest;
-import com.mynx.myca500.patient_forms.dto.request.CompleteLinkSessionRequest;
+//import com.mynx.myca500.patient_forms.dto.request.CompleteLinkSessionRequest;
 import com.mynx.myca500.patient_forms.dto.response.IntegrationConnectionResponse;
 import com.mynx.myca500.patient_forms.dto.response.IntegrationsResponse;
-import com.mynx.myca500.patient_forms.dto.response.LinkSessionResponse;
+//import com.mynx.myca500.patient_forms.dto.response.LinkSessionResponse;
 import com.mynx.myca500.patient_forms.entity.IntegrationConnection;
 import com.mynx.myca500.patient_forms.entity.User;
 import com.mynx.myca500.patient_forms.entity.Workspace;
@@ -16,7 +16,7 @@ import com.mynx.myca500.patient_forms.exception.ErrorCode;
 import com.mynx.myca500.patient_forms.integration.AccessTokenCipher;
 import com.mynx.myca500.patient_forms.integration.IntegrationProvider;
 import com.mynx.myca500.patient_forms.integration.IntegrationProviderException;
-import com.mynx.myca500.patient_forms.integration.LinkSessionRequest;
+//import com.mynx.myca500.patient_forms.integration.LinkSessionRequest;
 import com.mynx.myca500.patient_forms.integration.PatientQuery;
 import com.mynx.myca500.patient_forms.integration.ProviderPatientPage;
 import com.mynx.myca500.patient_forms.model.WorkspaceAccess;
@@ -65,39 +65,39 @@ public class IntegrationService {
         return IntegrationConnectionResponse.from(connection);
     }
 
-    public LinkSessionResponse createLinkSession(User owner, String publicWorkspaceId, String connectionId) {
-        Workspace workspace = requireManageable(owner, publicWorkspaceId);
-        IntegrationProvider p = requireProvider();
-        AccessTokenCipher c = requireCipher();
-        IntegrationConnection connection = connectionService.requireOpen(workspace.getId(), connectionId);
-        String ref = connection.getId().toString();
-        String existingToken = connection.getAccessTokenEncrypted() == null
-                ? null : c.decrypt(connection.getAccessTokenEncrypted());
-        try {
-            String token = p.createLinkSession(new LinkSessionRequest(ref, ref, connection.getProduct(),
-                    connection.getEmrInstanceDomain(), existingToken));
-            return new LinkSessionResponse(token);
-        } catch (IntegrationProviderException e) {
-            throw linkFailure(e, "create link session", connection);
-        }
-    }
+//    public LinkSessionResponse createLinkSession(User owner, String publicWorkspaceId, String connectionId) {
+//        Workspace workspace = requireManageable(owner, publicWorkspaceId);
+//        IntegrationProvider p = requireProvider();
+//        AccessTokenCipher c = requireCipher();
+//        IntegrationConnection connection = connectionService.requireOpen(workspace.getId(), connectionId);
+//        String ref = connection.getId().toString();
+//        String existingToken = connection.getAccessTokenEncrypted() == null
+//                ? null : c.decrypt(connection.getAccessTokenEncrypted());
+//        try {
+//            String token = p.createLinkSession(new LinkSessionRequest(ref, ref, connection.getProduct(),
+//                    connection.getEmrInstanceDomain(), existingToken));
+//            return new LinkSessionResponse(token);
+//        } catch (IntegrationProviderException e) {
+//            throw linkFailure(e, "create link session", connection);
+//        }
+//    }
 
-    public IntegrationConnectionResponse completeLinkSession(User owner, String publicWorkspaceId,
-                                                             String connectionId, CompleteLinkSessionRequest request) {
-        Workspace workspace = requireManageable(owner, publicWorkspaceId);
-        IntegrationProvider p = requireProvider();
-        AccessTokenCipher c = requireCipher();
-        IntegrationConnection connection = connectionService.requireOpen(workspace.getId(), connectionId);
-        String accessToken;
-        try {
-            accessToken = p.exchangeLinkToken(request.publicToken().trim());
-        } catch (IntegrationProviderException e) {
-            throw linkFailure(e, "exchange link token", connection);
-        }
-        IntegrationConnection updated = connectionService.storeLogin(connection.getId(), c.encrypt(accessToken),
-                owner.getId(), workspace.getPublicId());
-        return IntegrationConnectionResponse.from(updated);
-    }
+//    public IntegrationConnectionResponse completeLinkSession(User owner, String publicWorkspaceId,
+//                                                             String connectionId, CompleteLinkSessionRequest request) {
+//        Workspace workspace = requireManageable(owner, publicWorkspaceId);
+//        IntegrationProvider p = requireProvider();
+//        AccessTokenCipher c = requireCipher();
+//        IntegrationConnection connection = connectionService.requireOpen(workspace.getId(), connectionId);
+//        String accessToken;
+//        try {
+//            accessToken = p.exchangeLinkToken(request.publicToken().trim());
+//        } catch (IntegrationProviderException e) {
+//            throw linkFailure(e, "exchange link token", connection);
+//        }
+//        IntegrationConnection updated = connectionService.storeLogin(connection.getId(), c.encrypt(accessToken),
+//                owner.getId(), workspace.getPublicId());
+//        return IntegrationConnectionResponse.from(updated);
+//    }
 
     public IntegrationConnectionResponse disconnect(User owner, String publicWorkspaceId, String connectionId) {
         WorkspaceAccess access = workspaceAccessService.requireOwner(owner.getId(), publicWorkspaceId);
@@ -125,6 +125,8 @@ public class IntegrationService {
 
 
     public ProviderPatientPage searchPatients(IntegrationConnection connection, PatientQuery query) {
+        log.info("EMR patient search requested for connection {} (workspace {}, product {})",
+                connection.getId(), connection.getWorkspaceId(), connection.getProduct());
         String accessToken = requireCipher().decrypt(connection.getAccessTokenEncrypted());
         ProviderPatientPage page;
         try {
@@ -138,6 +140,8 @@ public class IntegrationService {
             log.warn("Patient search failed for connection {}: {}", connection.getId(), e.getReason());
             throw new BusinessException(ErrorCode.INTEGRATION_UNAVAILABLE);
         }
+        log.info("EMR patient search for connection {} returned {} patients (total {}), degraded={}",
+                connection.getId(), page.patients().size(), page.totalCount(), page.accessDegraded());
         if (page.accessDegraded()) {
             connectionService.markNeedsAttention(connection.getId());
         } else {
@@ -164,14 +168,16 @@ public class IntegrationService {
         return workspace;
     }
 
-    private BusinessException linkFailure(IntegrationProviderException e, String operation,
-                                          IntegrationConnection connection) {
-        log.warn("Could not {} for connection {}: {}", operation, connection.getId(), e.getReason());
-        return switch (e.getReason()) {
-            case REJECTED -> new BusinessException(ErrorCode.INTEGRATION_LINK_FAILED);
-            case UNAUTHORIZED, UNAVAILABLE -> new BusinessException(ErrorCode.INTEGRATION_UNAVAILABLE);
-        };
-    }
+    // Cobalt link flow disabled for now: access tokens are attached by an operator with the
+    // usage-admin 'import-integration-token' command. Uncomment to restore in-app linking.
+//    private BusinessException linkFailure(IntegrationProviderException e, String operation,
+//                                          IntegrationConnection connection) {
+//        log.warn("Could not {} for connection {}: {}", operation, connection.getId(), e.getReason());
+//        return switch (e.getReason()) {
+//            case REJECTED -> new BusinessException(ErrorCode.INTEGRATION_LINK_FAILED);
+//            case UNAUTHORIZED, UNAVAILABLE -> new BusinessException(ErrorCode.INTEGRATION_UNAVAILABLE);
+//        };
+//    }
 
     private boolean isConfigured() {
         return provider.getIfAvailable() != null && cipher.getIfAvailable() != null;

@@ -1,10 +1,10 @@
 package com.mynx.myca500.patient_forms.controller;
 
 import com.mynx.myca500.patient_forms.dto.request.ActivateIntegrationRequest;
-import com.mynx.myca500.patient_forms.dto.request.CompleteLinkSessionRequest;
+//import com.mynx.myca500.patient_forms.dto.request.CompleteLinkSessionRequest;
 import com.mynx.myca500.patient_forms.dto.response.IntegrationConnectionResponse;
 import com.mynx.myca500.patient_forms.dto.response.IntegrationsResponse;
-import com.mynx.myca500.patient_forms.dto.response.LinkSessionResponse;
+//import com.mynx.myca500.patient_forms.dto.response.LinkSessionResponse;
 import com.mynx.myca500.patient_forms.entity.User;
 import com.mynx.myca500.patient_forms.service.CurrentUserService;
 import com.mynx.myca500.patient_forms.service.IntegrationService;
@@ -43,21 +43,22 @@ public class IntegrationController {
         return integrationService.activate(user, workspaceId, request);
     }
 
-    @PostMapping("/{connectionId}/link-session")
-    public LinkSessionResponse createLinkSession(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
-                                                 @PathVariable String connectionId) {
-        User user = currentUserService.resolve(jwt);
-        return integrationService.createLinkSession(user, workspaceId, connectionId);
-    }
 
-    @PostMapping("/{connectionId}/link-session/complete")
-    public IntegrationConnectionResponse completeLinkSession(@AuthenticationPrincipal Jwt jwt,
-                                                             @PathVariable String workspaceId,
-                                                             @PathVariable String connectionId,
-                                                             @Valid @RequestBody CompleteLinkSessionRequest request) {
-        User user = currentUserService.resolve(jwt);
-        return integrationService.completeLinkSession(user, workspaceId, connectionId, request);
-    }
+//    @PostMapping("/{connectionId}/link-session")
+//    public LinkSessionResponse createLinkSession(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+//                                                 @PathVariable String connectionId) {
+//        User user = currentUserService.resolve(jwt);
+//        return integrationService.createLinkSession(user, workspaceId, connectionId);
+//    }
+
+//    @PostMapping("/{connectionId}/link-session/complete")
+//    public IntegrationConnectionResponse completeLinkSession(@AuthenticationPrincipal Jwt jwt,
+//                                                             @PathVariable String workspaceId,
+//                                                             @PathVariable String connectionId,
+//                                                             @Valid @RequestBody CompleteLinkSessionRequest request) {
+//        User user = currentUserService.resolve(jwt);
+//        return integrationService.completeLinkSession(user, workspaceId, connectionId, request);
+//    }
 
     @PostMapping("/{connectionId}/disconnect")
     public IntegrationConnectionResponse disconnect(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
