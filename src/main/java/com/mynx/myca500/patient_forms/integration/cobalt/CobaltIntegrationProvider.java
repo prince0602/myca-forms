@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 
 @Slf4j
@@ -44,6 +45,10 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
 
     static final String ACCESS_DENIED_WARNING = "EHR_DATA_MODEL_ACCESS_DENIED";
     static final String WARNING_HEADER = "Cobalt-Warning";
+    static final int MAX_LOGGED_BODY_LENGTH = 500;
+    private static final Pattern SENSITIVE_JSON_VALUE = Pattern.compile(
+            "(\"[^\"]*(?:token|secret|password|client_id)[^\"]*\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"",
+            Pattern.CASE_INSENSITIVE);
 
     private static final Map<IntegrationProduct, String> EMR_NAMES = Map.of(
             IntegrationProduct.ECLINICALWORKS, "eClinicalWorks",
@@ -88,7 +93,7 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
         LinkTokenRequest payload = request.updateMode()
                 ? new LinkTokenRequest(request.userRef(), request.orgRef(), null, null, request.existingAccessToken())
                 : new LinkTokenRequest(request.userRef(), request.orgRef(), emrName, request.emrInstanceDomain(), null);
-        LinkTokenResponse body = call("link token create", () -> client.post()
+        LinkTokenResponse body = call("link token create", true, () -> client.post()
                 .uri("/link/token/create")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(payload)
@@ -102,7 +107,7 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
 
     @Override
     public String exchangeLinkToken(String publicToken) {
-        ExchangeResponse body = call("link token exchange", () -> client.get()
+        ExchangeResponse body = call("link token exchange", true, () -> client.get()
                 .uri(b -> b.path("/link/token/exchange").queryParam("public_token", "{t}").build(publicToken))
                 .retrieve()
                 .body(ExchangeResponse.class));
@@ -114,7 +119,7 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
 
     @Override
     public ProviderPatientPage searchPatients(String accessToken, PatientQuery query) {
-        ResponseEntity<PatientsResponse> response = call("patients search", () -> client.get()
+        ResponseEntity<PatientsResponse> response = call("patients search", false, () -> client.get()
                 .uri(patientsUri(query))
                 .header("access_token", accessToken)
                 .retrieve()
@@ -158,12 +163,18 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
         return warnings != null && warnings.stream().anyMatch(w -> w != null && w.contains(ACCESS_DENIED_WARNING));
     }
 
-    private <T> T call(String operation, Supplier<T> request) {
+
+    private <T> T call(String operation, boolean logErrorBody, Supplier<T> request) {
         try {
             return request.get();
         } catch (RestClientResponseException e) {
             HttpStatusCode status = e.getStatusCode();
-            log.warn("EMR link provider {} failed with HTTP {}", operation, status.value());
+            if (logErrorBody) {
+                log.warn("EMR link provider {} failed with HTTP {}: {}", operation, status.value(),
+                        loggableBody(e.getResponseBodyAsString()));
+            } else {
+                log.warn("EMR link provider {} failed with HTTP {}", operation, status.value());
+            }
             throw new IntegrationProviderException(reasonFor(status), operation + " failed with HTTP " + status.value());
         } catch (ResourceAccessException e) {
             log.warn("EMR link provider {} unreachable: {}", operation, e.getClass().getSimpleName());
@@ -172,6 +183,16 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
             log.warn("EMR link provider {} returned an unreadable response", operation);
             throw new IntegrationProviderException(Reason.UNAVAILABLE, operation + " unreadable response", e);
         }
+    }
+
+    static String loggableBody(String body) {
+        if (isBlank(body)) {
+            return "<empty body>";
+        }
+        String redacted = SENSITIVE_JSON_VALUE.matcher(body).replaceAll("$1\"[REDACTED]\"")
+                .replaceAll("\\s+", " ").trim();
+        return redacted.length() > MAX_LOGGED_BODY_LENGTH
+                ? redacted.substring(0, MAX_LOGGED_BODY_LENGTH) + "...(truncated)" : redacted;
     }
 
     static Reason reasonFor(HttpStatusCode status) {
