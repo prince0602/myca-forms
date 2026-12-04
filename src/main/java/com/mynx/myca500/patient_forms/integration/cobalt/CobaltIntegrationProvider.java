@@ -89,7 +89,7 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
                 ? new LinkTokenRequest(request.userRef(), request.orgRef(), null, null, request.existingAccessToken())
                 : new LinkTokenRequest(request.userRef(), request.orgRef(), emrName, request.emrInstanceDomain(), null);
         LinkTokenResponse body = call("link token create", () -> client.post()
-                .uri("/v1/link/token/create")
+                .uri("/link/token/create")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(payload)
                 .retrieve()
@@ -103,7 +103,7 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
     @Override
     public String exchangeLinkToken(String publicToken) {
         ExchangeResponse body = call("link token exchange", () -> client.get()
-                .uri(b -> b.path("/v1/link/token/exchange").queryParam("public_token", "{t}").build(publicToken))
+                .uri(b -> b.path("/link/token/exchange").queryParam("public_token", "{t}").build(publicToken))
                 .retrieve()
                 .body(ExchangeResponse.class));
         if (body == null || !Boolean.TRUE.equals(body.success()) || isBlank(body.token())) {
