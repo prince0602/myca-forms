@@ -2,7 +2,6 @@ package com.mynx.myca500.patient_forms.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Size;
 
@@ -12,7 +11,7 @@ import java.util.Locale;
 public record RecipientSearchRequest(
         @Size(max = 100) String firstName,
         @Size(max = 100) String lastName,
-        @Email @Size(max = 320) String email,
+        @Size(max = 320) String email,
         @Past LocalDate dob,
         boolean searchEmr) {
 

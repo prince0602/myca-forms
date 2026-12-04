@@ -35,7 +35,7 @@ public interface RecipientRepository extends JpaRepository<Recipient, UUID> {
     @Query("select r from Recipient r where r.workspaceId = :workspaceId "
             + "and (:firstName = '' or lower(r.firstName) = lower(:firstName)) "
             + "and (:lastName = '' or lower(r.lastName) = lower(:lastName)) "
-            + "and (:email = '' or r.email = :email) "
+            + "and (:email = '' or lower(coalesce(r.email, '')) like concat('%', :email, '%')) "
             + "and (cast(:dob as LocalDate) is null or r.dob = :dob) "
             + "order by r.lastSentAt desc nulls last, r.createdAt desc")
     List<Recipient> searchSaved(@Param("workspaceId") UUID workspaceId, @Param("firstName") String firstName,
