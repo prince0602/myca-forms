@@ -20,7 +20,8 @@ public class SavedComponentService {
 
     @Transactional
     public SavedComponentResponse create(UUID workspaceId, SavedComponentRequest req, String userId) {
-        if (components.existsByWorkspaceIdAndNameIgnoreCase(workspaceId, req.name())) {
+        if (components.existsByWorkspaceIdAndNameIgnoreCase(workspaceId, req.name())
+                || components.existsByGlobalTrueAndNameIgnoreCase(req.name())) {
             throw ApiException.conflict("A component with this name already exists");
         }
 
@@ -35,26 +36,30 @@ public class SavedComponentService {
 
     @Transactional(readOnly = true)
     public List<SavedComponentResponse> list(UUID workspaceId) {
-        return components.findAllByWorkspaceIdOrderByNameAsc(workspaceId).stream().map(this::toResponse).toList();
+        return components.findAllVisibleToWorkspace(workspaceId).stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
     public SavedComponentResponse get(UUID workspaceId, UUID id) {
-        return toResponse(find(workspaceId, id));
+        return toResponse(components.findVisibleToWorkspace(id, workspaceId)
+                .orElseThrow(() -> notFound(id)));
     }
 
     @Transactional
     public void delete(UUID workspaceId, UUID id) {
-        components.delete(find(workspaceId, id));
+        SavedComponent c = components.findVisibleToWorkspace(id, workspaceId).orElseThrow(() -> notFound(id));
+        if (c.isGlobal()) {
+            throw ApiException.conflict("Global components cannot be deleted");
+        }
+        components.delete(c);
     }
 
-    private SavedComponent find(UUID workspaceId, UUID id) {
-        return components.findByIdAndWorkspaceId(id, workspaceId)
-                .orElseThrow(() -> ApiException.notFound("Component not found: " + id));
+    private static ApiException notFound(UUID id) {
+        return ApiException.notFound("Component not found: " + id);
     }
 
     private SavedComponentResponse toResponse(SavedComponent c) {
         return new SavedComponentResponse(c.getId().toString(), c.getName(), c.getContent(),
-                c.getFields(), c.getCreatedBy(), c.getCreatedAt());
+                c.getFields(), c.isGlobal(), c.getCreatedBy(), c.getCreatedAt());
     }
 }

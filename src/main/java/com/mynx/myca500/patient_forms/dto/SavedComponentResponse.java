@@ -8,6 +8,7 @@ public record SavedComponentResponse(
         String name,
         DocumentContent content,
         List<FormFieldDto> fields,
+        boolean global,
         String createdBy,
         Instant createdAt) {
 }

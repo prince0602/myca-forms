@@ -30,8 +30,13 @@ public class SavedComponent {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "workspace_id", nullable = false, updatable = false)
+    /** Null for a global component. */
+    @Column(name = "workspace_id", updatable = false)
     private UUID workspaceId;
+
+    /** Global components are seeded by Liquibase, belong to no workspace and are visible in every workspace. */
+    @Column(name = "is_global", nullable = false, updatable = false)
+    private boolean global;
 
     @Column(nullable = false, length = 300)
     private String name;
