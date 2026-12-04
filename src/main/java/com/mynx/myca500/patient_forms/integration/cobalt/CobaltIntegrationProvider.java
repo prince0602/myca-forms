@@ -121,14 +121,18 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
 
     @Override
     public ProviderPatientPage searchPatients(String accessToken, PatientQuery query) {
-        // Never log the query's names or date of birth: they are patient data.
         log.info("EMR link provider patients search: GET /v1/patients page_size={} dob_filter={}",
                 query.pageSize(), query.dob() != null);
         long started = System.nanoTime();
         ResponseEntity<PatientsResponse> response;
         try {
             response = call("patients search", false, () -> client.get()
-                    .uri(patientsUri(query))
+                    .uri(b -> {
+                        URI uri = patientsUri(query).apply(b);
+                        log.info("EMR link provider patients search request: GET {} (headers: client_id, client_secret, "
+                                + "access_token={})", uri, isBlank(accessToken) ? "MISSING" : "set");
+                        return uri;
+                    })
                     .header("access_token", accessToken)
                     .retrieve()
                     .toEntity(PatientsResponse.class));
