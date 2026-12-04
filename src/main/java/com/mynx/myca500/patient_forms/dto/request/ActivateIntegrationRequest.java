@@ -12,9 +12,9 @@ import jakarta.validation.constraints.Size;
 public record ActivateIntegrationRequest(
         @NotNull IntegrationProduct product,
         @NotBlank @Size(max = 200) String practiceName,
-        @NotBlank @Size(max = 200) String adminName,
+        @Size(max = 200) String adminName,
         @NotBlank @Email @Size(max = 320) String adminEmail,
-        @NotBlank @Pattern(regexp = "^\\+?[0-9 ()-]{7,25}$", message = "must be a valid phone number") String adminPhone,
+        @Pattern(regexp = "^\\+?[0-9 ()-]{7,25}$", message = "must be a valid phone number") String adminPhone,
         @NotNull LoginEntryMode loginEntryMode,
         @NotBlank @Size(max = 255)
         @Pattern(regexp = "^(https://)?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?(/\\S*)?$",
@@ -26,14 +26,19 @@ public record ActivateIntegrationRequest(
 
     public ActivateIntegrationRequest {
         practiceName = trim(practiceName);
-        adminName = trim(adminName);
+        adminName = trimToNull(adminName);
         adminEmail = trim(adminEmail);
-        adminPhone = trim(adminPhone);
+        adminPhone = trimToNull(adminPhone);
         emrInstanceDomain = trim(emrInstanceDomain);
         baaVersion = trim(baaVersion);
     }
 
     private static String trim(String s) {
         return s == null ? null : s.trim();
+    }
+
+    private static String trimToNull(String s) {
+        String t = trim(s);
+        return t == null || t.isEmpty() ? null : t;
     }
 }

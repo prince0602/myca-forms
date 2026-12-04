@@ -52,13 +52,13 @@ public class IntegrationConnection {
     @Column(name = "practice_name", nullable = false, length = 200)
     private String practiceName;
 
-    @Column(name = "admin_name", nullable = false, length = 200)
+    @Column(name = "admin_name", length = 200)
     private String adminName;
 
     @Column(name = "admin_email", nullable = false, length = 320)
     private String adminEmail;
 
-    @Column(name = "admin_phone", nullable = false, length = 25)
+    @Column(name = "admin_phone", length = 25)
     private String adminPhone;
 
     @Enumerated(EnumType.STRING)
