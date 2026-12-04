@@ -7,5 +7,6 @@ public record SendFormResponse(
         String recipientId,
         int templateVersion,
         Instant expiresAt,
-        String messageId) {
+        String messageId,
+        String formUrl) {
 }

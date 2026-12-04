@@ -49,7 +49,7 @@ public class RecipientService {
                 request.expiresInHours(), sentBy);
         recipientRepository.markSent(recipient.getId(), clock.instant());
         return new SendFormResponse(link.sentFormId(), recipient.getId().toString(), link.templateVersion(),
-                link.expiresAt(), link.emailMessageId());
+                link.expiresAt(), link.emailMessageId(), link.link());
     }
 
     @Transactional(readOnly = true)
