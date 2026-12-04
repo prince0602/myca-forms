@@ -14,6 +14,7 @@ public enum ErrorCode {
     WORKSPACE_NOT_FOUND(HttpStatus.NOT_FOUND, "Workspace not found."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found."),
     RECIPIENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Recipient not found."),
+    RECIPIENT_SEARCH_NAME_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "Enter a first or last name to search the EMR."),
     EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN, "Email address is not verified."),
     PLAN_INVITES_NOT_ALLOWED(HttpStatus.FORBIDDEN, "Your plan does not allow inviting members."),
     CANNOT_INVITE_SELF(HttpStatus.UNPROCESSABLE_ENTITY, "You cannot invite yourself."),

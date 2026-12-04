@@ -10,6 +10,7 @@ import com.mynx.myca500.patient_forms.entity.RecipientSourceLink;
 import com.mynx.myca500.patient_forms.entity.User;
 import com.mynx.myca500.patient_forms.entity.Workspace;
 import com.mynx.myca500.patient_forms.exception.BusinessException;
+import com.mynx.myca500.patient_forms.exception.ErrorCode;
 import com.mynx.myca500.patient_forms.integration.PatientQuery;
 import com.mynx.myca500.patient_forms.integration.ProviderPatientPage;
 import com.mynx.myca500.patient_forms.model.LookupUsage;
@@ -23,7 +24,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -33,7 +33,6 @@ import java.util.stream.Collectors;
 public class RecipientSearchService {
 
     static final int MAX_MATCHES = 25;
-    private static final int STEP1_SCAN = 100;
     private static final int EMR_LOOKUP_COST = 1;
 
     private final WorkspaceAccessService workspaceAccessService;
@@ -49,9 +48,13 @@ public class RecipientSearchService {
         LookupUsage lookups = workspace.getPlan().allowsIntegrations() ? lookupUsageService.current(workspace) : null;
 
         List<Recipient> saved = savedMatches(workspace.getId(), request);
-        boolean emrAvailable = emr.usable() && lookups != null && lookups.remaining() >= EMR_LOOKUP_COST;
+        boolean emrAvailable = request.hasName() && emr.usable()
+                && lookups != null && lookups.remaining() >= EMR_LOOKUP_COST;
 
         if (request.searchEmr()) {
+            if (!request.hasName()) {
+                throw new BusinessException(ErrorCode.RECIPIENT_SEARCH_NAME_REQUIRED);
+            }
             if (!emr.usable()) {
                 throw new BusinessException(emr.blocker());
             }
@@ -75,11 +78,12 @@ public class RecipientSearchService {
     }
 
     private List<Recipient> savedMatches(UUID workspaceId, RecipientSearchRequest request) {
-        return recipientRepository.findByExactName(workspaceId, request.firstName(), request.lastName(),
-                        PageRequest.of(0, STEP1_SCAN)).stream()
-                .filter(r -> request.dob() == null || Objects.equals(request.dob(), r.getDob()))
-                .limit(MAX_MATCHES)
-                .toList();
+        return recipientRepository.searchSaved(workspaceId, orEmpty(request.firstName()),
+                orEmpty(request.lastName()), orEmpty(request.email()), request.dob(), PageRequest.of(0, MAX_MATCHES));
+    }
+
+    private static String orEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     private List<RecipientImportService.Imported> importWithRetry(UUID workspaceId, IntegrationConnection connection,

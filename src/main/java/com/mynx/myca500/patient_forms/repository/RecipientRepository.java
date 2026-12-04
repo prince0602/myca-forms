@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import java.util.Optional;
@@ -30,11 +31,16 @@ public interface RecipientRepository extends JpaRepository<Recipient, UUID> {
     Page<Recipient> findListed(@Param("workspaceId") UUID workspaceId, @Param("firstName") String firstName,
                                @Param("lastName") String lastName, @Param("email") String email, Pageable pageable);
 
+
     @Query("select r from Recipient r where r.workspaceId = :workspaceId "
-            + "and lower(r.firstName) = lower(:firstName) and lower(r.lastName) = lower(:lastName) "
+            + "and (:firstName = '' or lower(r.firstName) = lower(:firstName)) "
+            + "and (:lastName = '' or lower(r.lastName) = lower(:lastName)) "
+            + "and (:email = '' or r.email = :email) "
+            + "and (cast(:dob as LocalDate) is null or r.dob = :dob) "
             + "order by r.lastSentAt desc nulls last, r.createdAt desc")
-    List<Recipient> findByExactName(@Param("workspaceId") UUID workspaceId, @Param("firstName") String firstName,
-                                    @Param("lastName") String lastName, Pageable pageable);
+    List<Recipient> searchSaved(@Param("workspaceId") UUID workspaceId, @Param("firstName") String firstName,
+                                @Param("lastName") String lastName, @Param("email") String email,
+                                @Param("dob") LocalDate dob, Pageable pageable);
 
     @Transactional
     @Modifying

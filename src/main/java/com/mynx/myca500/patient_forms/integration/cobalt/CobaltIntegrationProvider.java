@@ -30,6 +30,7 @@ import org.springframework.web.util.UriBuilder;
 import java.net.URI;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -169,15 +170,21 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
 
     private static Function<UriBuilder, URI> patientsUri(PatientQuery query) {
         return b -> {
-            b.path("/v1/patients")
-                    .queryParam("first_name", "{first}")
-                    .queryParam("last_name", "{last}")
-                    .queryParam("page", 1)
-                    .queryParam("page_size", query.pageSize());
+            b.path("/v1/patients");
+            Map<String, String> vars = new HashMap<>();
+            if (!isBlank(query.firstName())) {
+                b.queryParam("first_name", "{first}");
+                vars.put("first", query.firstName());
+            }
+            if (!isBlank(query.lastName())) {
+                b.queryParam("last_name", "{last}");
+                vars.put("last", query.lastName());
+            }
+            b.queryParam("page", 1).queryParam("page_size", query.pageSize());
             if (query.dob() != null) {
                 b.queryParam("dob", query.dob().toString());
             }
-            return b.build(query.firstName(), query.lastName());
+            return b.build(vars);
         };
     }
 
