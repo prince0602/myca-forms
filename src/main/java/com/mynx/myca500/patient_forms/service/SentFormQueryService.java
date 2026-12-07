@@ -65,7 +65,7 @@ public class SentFormQueryService {
         Map<String, String> names = recipientNames(result.getContent().stream().map(SentForm::getRecipientId).toList());
         List<SentFormListItem> items = result.getContent().stream()
                 .map(s -> toItem(s, names.get(s.getRecipientId()), now)).toList();
-        return new Paginated<>(items, result.getTotalElements());
+        return Paginated.of(result, items);
     }
 
 

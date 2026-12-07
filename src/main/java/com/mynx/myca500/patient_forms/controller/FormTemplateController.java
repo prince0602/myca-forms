@@ -10,6 +10,7 @@ import com.mynx.myca500.patient_forms.dto.PdfStatusResponse;
 import com.mynx.myca500.patient_forms.dto.SaveFormTemplateRequest;
 import com.mynx.myca500.patient_forms.dto.SavedComponentRequest;
 import com.mynx.myca500.patient_forms.dto.SavedComponentResponse;
+import com.mynx.myca500.patient_forms.dto.SentFormDailyCountsResponse;
 import com.mynx.myca500.patient_forms.dto.SentFormListItem;
 import com.mynx.myca500.patient_forms.dto.SentFormPreview;
 import com.mynx.myca500.patient_forms.exception.ValidationException;
@@ -19,10 +20,12 @@ import com.mynx.myca500.patient_forms.service.FormResponsePdfService;
 import com.mynx.myca500.patient_forms.service.FormTemplateService;
 import com.mynx.myca500.patient_forms.service.SavedComponentService;
 import com.mynx.myca500.patient_forms.service.SentFormQueryService;
+import com.mynx.myca500.patient_forms.service.SentFormStatsService;
 import com.mynx.myca500.patient_forms.service.TemplateImageFacade;
 import com.mynx.myca500.patient_forms.service.WorkspaceAccessService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -44,6 +47,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +66,7 @@ public class FormTemplateController {
     private final SavedComponentService savedComponentService;
     private final FormAssignmentService formAssignmentService;
     private final SentFormQueryService sentFormQueryService;
+    private final SentFormStatsService sentFormStatsService;
     private final FormResponsePdfService pdfService;
     private final CurrentUserService currentUserService;
     private final WorkspaceAccessService workspaceAccessService;
@@ -144,6 +149,21 @@ public class FormTemplateController {
         FormLinkResponse body = formAssignmentService.createLink(ws, id, request.patientId(), request.email(),
                 request.expiresInHours(), jwt.getSubject());
         return ResponseEntity.status(HttpStatus.CREATED).body(body);
+    }
+
+    @GetMapping("/sent-forms/daily-counts")
+    public SentFormDailyCountsResponse sentFormDailyCounts(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String workspaceId,
+            @RequestParam(required = false) UUID templateId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String timezone) {
+        UUID ws = workspace(jwt, workspaceId);
+        if (templateId != null) {
+            service.requireInWorkspace(ws, templateId);
+        }
+        return sentFormStatsService.dailyCounts(ws, templateId, from, to, timezone);
     }
 
     @GetMapping("/{id}/sent-forms")

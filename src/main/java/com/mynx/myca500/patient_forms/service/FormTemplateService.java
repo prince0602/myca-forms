@@ -62,7 +62,7 @@ public class FormTemplateService {
                 .map(t -> mapper.toListItem(t, sentCounts.getOrDefault(t.getId(), 0L)))
                 .toList();
 
-        return new Paginated<>(items, result.getTotalElements());
+        return Paginated.of(result, items);
 
     }
 

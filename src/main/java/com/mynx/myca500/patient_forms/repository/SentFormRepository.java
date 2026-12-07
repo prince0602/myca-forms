@@ -66,4 +66,27 @@ public interface SentFormRepository extends JpaRepository<SentForm, UUID> {
     @Query("select s.templateId as templateId, count(s) as total from SentForm s "
             + "where s.templateId in :ids group by s.templateId")
     List<TemplateSentCount> countByTemplateIds(@Param("ids") Collection<UUID> ids);
+
+    interface DailySentCount {
+        String getDay();
+        long getTotal();
+    }
+
+    @Query(value = "select to_char(s.sent_at at time zone :tz, 'YYYY-MM-DD') as day, count(*) as total "
+            + "from sent_forms s join form_templates t on t.id = s.template_id "
+            + "where t.workspace_id = :workspaceId and s.sent_at >= :from and s.sent_at < :to "
+            + "group by day order by day", nativeQuery = true)
+    List<DailySentCount> countDailyByWorkspace(@Param("workspaceId") UUID workspaceId,
+                                               @Param("from") Instant from,
+                                               @Param("to") Instant to,
+                                               @Param("tz") String timezone);
+
+    @Query(value = "select to_char(s.sent_at at time zone :tz, 'YYYY-MM-DD') as day, count(*) as total "
+            + "from sent_forms s "
+            + "where s.template_id = :templateId and s.sent_at >= :from and s.sent_at < :to "
+            + "group by day order by day", nativeQuery = true)
+    List<DailySentCount> countDailyByTemplate(@Param("templateId") UUID templateId,
+                                              @Param("from") Instant from,
+                                              @Param("to") Instant to,
+                                              @Param("tz") String timezone);
 }

@@ -74,7 +74,7 @@ public class RecipientService {
                 access.workspace().getId(), filter(firstName), filter(lastName), filter(email), pageable);
         List<RecipientResponse> items = result.getContent().stream()
                 .map(r -> RecipientResponse.from(r, publicWorkspaceId)).toList();
-        return new Paginated<>(items, result.getTotalElements());
+        return Paginated.of(result, items);
     }
 
     private static String filter(String value) {
