@@ -9,6 +9,7 @@ import com.mynx.myca500.patient_forms.repository.RecipientRepository;
 import com.mynx.myca500.patient_forms.repository.RecipientSourceLinkRepository;
 import com.mynx.myca500.patient_forms.util.EmailUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,7 +25,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RecipientImportService {
@@ -86,6 +87,11 @@ public class RecipientImportService {
         }
 
         recipientRepository.saveAll(toSave);
+        for (Imported i : result) {
+            log.info("DEBUG import: recipientId={} origin={} incomingDobPresent={} savedDobPresent={}",
+                    i.recipient().getId(), i.recipient().getOrigin(),
+                    i.patient().dob() != null, i.recipient().getDob() != null);
+        }
         for (int i = 0; i < result.size(); i++) {
             RecipientSourceLink link = linksToSave.get(i);
             if (link.getRecipientId() == null) {

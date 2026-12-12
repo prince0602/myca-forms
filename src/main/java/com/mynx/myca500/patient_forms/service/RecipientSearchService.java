@@ -59,9 +59,12 @@ public class RecipientSearchService {
                 throw new BusinessException(emr.blocker());
             }
         } else if (!saved.isEmpty() || !emrAvailable) {
+            log.info("DEBUG recipient search: SAVED path, savedCount={}, emrAvailable={}, searchEmr={} -> Cobalt NOT called",
+                    saved.size(), emrAvailable, request.searchEmr());
             return new RecipientSearchResponse(toMatches(saved), Source.SAVED, emrAvailable, null, false, lookups);
         }
-
+        log.info("DEBUG recipient search: EMR path, savedCount={}, searchEmr={} -> calling Cobalt",
+                saved.size(), request.searchEmr());
         LookupUsage after = lookupUsageService.consume(workspace.getId(), EMR_LOOKUP_COST);
         IntegrationConnection connection = emr.connection();
         ProviderPatientPage page = integrationService.searchPatients(connection,

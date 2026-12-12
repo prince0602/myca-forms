@@ -158,9 +158,15 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
         long total = body.pagination() != null && body.pagination().totalCount() != null
                 ? body.pagination().totalCount() : patients.size();
         int dropped = body.patients().size() - patients.size();
+        long missingDob = body.patients().stream().filter(p -> isBlank(p.dob())).count();
+        long badDob = body.patients().stream()
+                .filter(p -> !isBlank(p.dob()) && parseDate(p.dob()) == null).count();
+
         log.info("EMR link provider patients search returned HTTP {} in {} ms: {} patients (total {}, dropped without id {}), "
-                        + "warnings={}, degraded={}", response.getStatusCode().value(), elapsedMs(started),
-                patients.size(), total, dropped, body.warnings() == null ? 0 : body.warnings().size(), degraded);
+                        + "missingDob={}, unparseableDob={}, warnings={}, degraded={}",
+                response.getStatusCode().value(), elapsedMs(started), patients.size(), total, dropped,
+                missingDob, badDob, body.warnings() == null ? 0 : body.warnings().size(), degraded);
+
         return new ProviderPatientPage(patients, total, degraded);
     }
 
