@@ -53,4 +53,24 @@ public interface RecipientRepository extends JpaRepository<Recipient, UUID> {
                                      @Param("email") String email,
                                      @Param("firstName") String firstName,
                                      @Param("lastName") String lastName);
+
+    /**
+     * Identity of a recipient without email: first name + last name (case-insensitive) + DOB.
+     * Not backed by a unique index, so the most recently used match wins if duplicates already exist.
+     */
+    @Query("select r from Recipient r where r.workspaceId = :workspaceId and r.email is null "
+            + "and lower(r.firstName) = lower(:firstName) and lower(r.lastName) = lower(:lastName) "
+            + "and r.dob = :dob "
+            + "order by r.lastSentAt desc nulls last, r.createdAt desc")
+    List<Recipient> findNoEmailIdentity(@Param("workspaceId") UUID workspaceId,
+                                        @Param("firstName") String firstName,
+                                        @Param("lastName") String lastName,
+                                        @Param("dob") LocalDate dob,
+                                        Pageable pageable);
+
+    default Optional<Recipient> findNoEmailIdentity(UUID workspaceId, String firstName, String lastName,
+                                                    LocalDate dob) {
+        return findNoEmailIdentity(workspaceId, firstName, lastName, dob, Pageable.ofSize(1))
+                .stream().findFirst();
+    }
 }

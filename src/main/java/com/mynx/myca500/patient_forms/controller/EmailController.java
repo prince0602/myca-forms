@@ -4,6 +4,7 @@ import com.mynx.myca500.patient_forms.dto.EmailDto;
 import com.mynx.myca500.patient_forms.dto.EmailSentResponse;
 import com.mynx.myca500.patient_forms.dto.FormLinkResponse;
 import com.mynx.myca500.patient_forms.dto.SendFormLinkDto;
+import com.mynx.myca500.patient_forms.dto.SendFormLinkResponse;
 import com.mynx.myca500.patient_forms.service.CurrentUserService;
 import com.mynx.myca500.patient_forms.service.EmailService;
 import com.mynx.myca500.patient_forms.service.FormAssignmentService;
@@ -36,15 +37,15 @@ public class EmailController {
     }
 
     @PostMapping("/api/workspaces/{workspaceId}/emails/send-form-link")
-    public EmailSentResponse sendFormLink(@AuthenticationPrincipal Jwt jwt,
-                                          @PathVariable String workspaceId,
-                                          @Valid @RequestBody SendFormLinkDto request) {
+    public SendFormLinkResponse sendFormLink(@AuthenticationPrincipal Jwt jwt,
+                                             @PathVariable String workspaceId,
+                                             @Valid @RequestBody SendFormLinkDto request) {
         UUID userId = currentUserService.resolve(jwt).getId();
         UUID ws = workspaceAccessService.requireMember(userId, workspaceId).workspace().getId();
         String email = formAssignmentService.resolveRecipientEmail(ws, request.patientId(), request.email());
         FormLinkResponse created = formAssignmentService.createLink(ws, request.templateId(), request.patientId(),
-                email, request.expiresInHours(), jwt.getSubject());
-        return new EmailSentResponse(created.emailMessageId());
+                email, request.deliveryMethod(), request.expiresInHours(), jwt.getSubject());
+        return SendFormLinkResponse.from(created);
     }
 
 }

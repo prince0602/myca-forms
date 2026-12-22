@@ -1,5 +1,7 @@
 package com.mynx.myca500.patient_forms.dto.response;
 
+import com.mynx.myca500.patient_forms.enums.DeliveryMethod;
+
 import java.time.Instant;
 
 public record SendFormResponse(
@@ -8,5 +10,6 @@ public record SendFormResponse(
         int templateVersion,
         Instant expiresAt,
         String messageId,
-        String formUrl) {
+        String formUrl,
+        DeliveryMethod deliveryMethod) {
 }

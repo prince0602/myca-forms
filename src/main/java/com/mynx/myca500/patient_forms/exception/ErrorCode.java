@@ -14,6 +14,8 @@ public enum ErrorCode {
     WORKSPACE_NOT_FOUND(HttpStatus.NOT_FOUND, "Workspace not found."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found."),
     RECIPIENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Recipient not found."),
+    RECIPIENT_EMAIL_REQUIRED(HttpStatus.BAD_REQUEST, "This recipient has no email address. Add an email or share the form link instead."),
+    RECIPIENT_DOB_REQUIRED(HttpStatus.BAD_REQUEST, "Date of birth is required when the recipient has no email address."),
     RECIPIENT_SEARCH_NAME_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "Enter a first or last name to search the EMR."),
     EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN, "Email address is not verified."),
     PLAN_INVITES_NOT_ALLOWED(HttpStatus.FORBIDDEN, "Your plan does not allow inviting members."),

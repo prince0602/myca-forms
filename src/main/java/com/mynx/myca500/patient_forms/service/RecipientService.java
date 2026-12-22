@@ -41,15 +41,19 @@ public class RecipientService {
                                      String sentBy) {
         WorkspaceAccess access = workspaceAccessService.requireMember(user.getId(), publicWorkspaceId);
         UUID workspaceId = access.workspace().getId();
+        if (request.recipientId() == null) {
+            // Fail before creating a recipient when EMAIL delivery is requested without an address.
+            FormAssignmentService.resolveDeliveryMethod(request.deliveryMethod(), request.recipient().email());
+        }
         Recipient recipient = request.recipientId() != null
                 ? usePicked(workspaceId, user.getId(), request.recipientId(), request.recipient())
                 : upsert(workspaceId, user.getId(), request.recipient());
         FormLinkResponse link = formAssignmentService.createLinkForWorkspace(workspaceId,
                 request.templateId(), recipient.getId().toString(), recipient.getEmail(),
-                request.expiresInHours(), sentBy);
+                request.deliveryMethod(), request.expiresInHours(), sentBy);
         recipientRepository.markSent(recipient.getId(), clock.instant());
         return new SendFormResponse(link.sentFormId(), recipient.getId().toString(), link.templateVersion(),
-                link.expiresAt(), link.emailMessageId(), link.link());
+                link.expiresAt(), link.emailMessageId(), link.link(), link.deliveryMethod());
     }
 
     @Transactional(readOnly = true)
@@ -85,6 +89,13 @@ public class RecipientService {
     Recipient usePicked(UUID workspaceId, UUID userId, UUID recipientId, RecipientDetails details) {
         Recipient picked = recipientRepository.findByIdAndWorkspaceId(recipientId, workspaceId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RECIPIENT_NOT_FOUND));
+        if (details.email() == null) {
+            // A blank email never clears the saved one; without any email the recipient needs a DOB.
+            if (picked.getEmail() == null && details.dob() == null && picked.getDob() == null) {
+                throw new BusinessException(ErrorCode.RECIPIENT_DOB_REQUIRED);
+            }
+            return applyOptionalFields(picked, details) ? recipientRepository.saveAndFlush(picked) : picked;
+        }
         String email = EmailUtil.normalize(details.email());
         if (picked.getEmail() != null && !picked.getEmail().equals(email)) {
             return upsert(workspaceId, userId, details);
@@ -111,6 +122,9 @@ public class RecipientService {
     }
 
     Recipient upsert(UUID workspaceId, UUID userId, RecipientDetails details) {
+        if (details.email() == null) {
+            return upsertWithoutEmail(workspaceId, userId, details);
+        }
         String email = EmailUtil.normalize(details.email());
         String firstName = details.firstName().trim();
         String lastName = details.lastName().trim();
@@ -133,6 +147,32 @@ public class RecipientService {
         } catch (DataIntegrityViolationException e) {
             return recipientRepository.findIdentity(workspaceId, email, firstName, lastName).orElseThrow(() -> e);
         }
+    }
+
+    /**
+     * Recipients without email are identified by first name + last name + DOB, so DOB is required.
+     */
+    private Recipient upsertWithoutEmail(UUID workspaceId, UUID userId, RecipientDetails details) {
+        if (details.dob() == null) {
+            throw new BusinessException(ErrorCode.RECIPIENT_DOB_REQUIRED);
+        }
+        String firstName = details.firstName().trim();
+        String lastName = details.lastName().trim();
+
+        Optional<Recipient> existing = recipientRepository.findNoEmailIdentity(workspaceId, firstName, lastName,
+                details.dob());
+        if (existing.isPresent()) {
+            Recipient r = existing.get();
+            return applyOptionalFields(r, details) ? recipientRepository.save(r) : r;
+        }
+
+        Recipient r = new Recipient();
+        r.setWorkspaceId(workspaceId);
+        r.setFirstName(firstName);
+        r.setLastName(lastName);
+        applyOptionalFields(r, details);
+        r.setCreatedBy(userId);
+        return recipientRepository.saveAndFlush(r);
     }
 
     private static boolean applyOptionalFields(Recipient r, RecipientDetails d) {

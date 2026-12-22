@@ -7,8 +7,11 @@ import com.mynx.myca500.patient_forms.entity.FormTemplate;
 import com.mynx.myca500.patient_forms.entity.FormTemplateVersion;
 import com.mynx.myca500.patient_forms.entity.Recipient;
 import com.mynx.myca500.patient_forms.entity.SentForm;
+import com.mynx.myca500.patient_forms.enums.DeliveryMethod;
 import com.mynx.myca500.patient_forms.enums.SentFormStatus;
 import com.mynx.myca500.patient_forms.enums.TemplateStatus;
+import com.mynx.myca500.patient_forms.exception.BusinessException;
+import com.mynx.myca500.patient_forms.exception.ErrorCode;
 import com.mynx.myca500.patient_forms.exception.ResourceNotFoundException;
 import com.mynx.myca500.patient_forms.exception.ValidationException;
 import com.mynx.myca500.patient_forms.repository.FormTemplateRepository;
@@ -52,17 +55,49 @@ public class FormAssignmentService {
     @Transactional
     public FormLinkResponse createLink(UUID workspaceId, UUID templateId, String recipientId, String email,
                                        Integer expiresInHours, String createdBy) {
-        return doCreateLink(workspaceId, templateId, recipientId, email, expiresInHours, createdBy, false);
+        return createLink(workspaceId, templateId, recipientId, email, null, expiresInHours, createdBy);
+    }
+
+    @Transactional
+    public FormLinkResponse createLink(UUID workspaceId, UUID templateId, String recipientId, String email,
+                                       DeliveryMethod deliveryMethod, Integer expiresInHours, String createdBy) {
+        return doCreateLink(workspaceId, templateId, recipientId, email, deliveryMethod, expiresInHours,
+                createdBy, false);
     }
 
     @Transactional
     public FormLinkResponse createLinkForWorkspace(UUID workspaceId, UUID templateId, String recipientId,
                                                    String email, Integer expiresInHours, String createdBy) {
-        return doCreateLink(workspaceId, templateId, recipientId, email, expiresInHours, createdBy, true);
+        return createLinkForWorkspace(workspaceId, templateId, recipientId, email, null, expiresInHours, createdBy);
+    }
+
+    @Transactional
+    public FormLinkResponse createLinkForWorkspace(UUID workspaceId, UUID templateId, String recipientId,
+                                                   String email, DeliveryMethod deliveryMethod,
+                                                   Integer expiresInHours, String createdBy) {
+        return doCreateLink(workspaceId, templateId, recipientId, email, deliveryMethod, expiresInHours,
+                createdBy, true);
+    }
+
+    /**
+     * Picks the delivery method: the requested one, or EMAIL when an email is available and LINK otherwise.
+     * Requesting EMAIL without an email is rejected with RECIPIENT_EMAIL_REQUIRED.
+     */
+    public static DeliveryMethod resolveDeliveryMethod(DeliveryMethod requested, String email) {
+        boolean hasEmail = email != null && !email.isBlank();
+        if (requested == null) {
+            return hasEmail ? DeliveryMethod.EMAIL : DeliveryMethod.LINK;
+        }
+        if (requested == DeliveryMethod.EMAIL && !hasEmail) {
+            throw new BusinessException(ErrorCode.RECIPIENT_EMAIL_REQUIRED);
+        }
+        return requested;
     }
 
     private FormLinkResponse doCreateLink(UUID workspaceId, UUID templateId, String recipientId, String email,
-                                          Integer expiresInHours, String createdBy, boolean consumeUsage) {
+                                          DeliveryMethod requestedMethod, Integer expiresInHours, String createdBy,
+                                          boolean consumeUsage) {
+        DeliveryMethod deliveryMethod = resolveDeliveryMethod(requestedMethod, email);
         FormTemplate template = templates.findByIdAndWorkspaceId(templateId, workspaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Template not found: " + templateId));
         if (template.getStatus() != TemplateStatus.ACTIVE) {
@@ -79,7 +114,7 @@ public class FormAssignmentService {
 
         Instant now = Instant.now();
         Instant expiresAt = now.plus(resolveExpirationHours(expiresInHours, version), ChronoUnit.HOURS);
-        boolean sendEmail = email != null && !email.isBlank();
+        boolean sendEmail = deliveryMethod == DeliveryMethod.EMAIL;
 
         SentForm sf = new SentForm();
         sf.setTemplateId(templateId);
@@ -103,18 +138,22 @@ public class FormAssignmentService {
         }
 
         return new FormLinkResponse(sf.getId().toString(), templateId.toString(), pinnedVersion,
-                token, link, expiresAt, messageId);
+                token, link, expiresAt, messageId, deliveryMethod);
     }
 
 
+    /**
+     * Returns the given email, or the recipient's saved email when none is given. A recipient without a
+     * saved email resolves to null (the link can still be shared); an unknown recipient is a 404.
+     */
     public String resolveRecipientEmail(UUID workspaceId, String recipientId, String email) {
         if (email != null && !email.isBlank()) {
             return email;
         }
-        return RecipientService.parseId(recipientId)
+        Recipient recipient = RecipientService.parseId(recipientId)
                 .flatMap(id -> recipients.findByIdAndWorkspaceId(id, workspaceId))
-                .map(Recipient::getEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("Recipient not found: " + recipientId));
+        return recipient.getEmail();
     }
 
 

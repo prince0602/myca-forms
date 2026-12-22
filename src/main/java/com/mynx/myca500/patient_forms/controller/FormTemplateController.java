@@ -147,7 +147,7 @@ public class FormTemplateController {
                                                        @Valid @RequestBody FormLinkRequest request) {
         UUID ws = workspace(jwt, workspaceId);
         FormLinkResponse body = formAssignmentService.createLink(ws, id, request.patientId(), request.email(),
-                request.expiresInHours(), jwt.getSubject());
+                request.deliveryMethod(), request.expiresInHours(), jwt.getSubject());
         return ResponseEntity.status(HttpStatus.CREATED).body(body);
     }
 
