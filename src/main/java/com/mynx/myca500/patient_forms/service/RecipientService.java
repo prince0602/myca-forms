@@ -12,6 +12,7 @@ import com.mynx.myca500.patient_forms.exception.BusinessException;
 import com.mynx.myca500.patient_forms.exception.ErrorCode;
 import com.mynx.myca500.patient_forms.model.WorkspaceAccess;
 import com.mynx.myca500.patient_forms.repository.RecipientRepository;
+import com.mynx.myca500.patient_forms.repository.WorkspaceRepository;
 import com.mynx.myca500.patient_forms.util.EmailUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,6 +21,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.util.List;
@@ -35,6 +37,8 @@ public class RecipientService {
     private final WorkspaceAccessService workspaceAccessService;
     private final FormAssignmentService formAssignmentService;
     private final Clock clock;
+    private final WorkspaceRepository workspaceRepository;
+    private final TransactionTemplate tx;
 
 
     public SendFormResponse sendForm(User user, String publicWorkspaceId, SendFormToRecipientRequest request,
@@ -85,12 +89,12 @@ public class RecipientService {
     Recipient usePicked(UUID workspaceId, UUID userId, UUID recipientId, RecipientDetails details) {
         Recipient picked = recipientRepository.findByIdAndWorkspaceId(recipientId, workspaceId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RECIPIENT_NOT_FOUND));
-        String email = EmailUtil.normalize(details.email());
-        if (picked.getEmail() != null && !picked.getEmail().equals(email)) {
+        String email = normalizeOptional(details.email());
+        if (email != null && picked.getEmail() != null && !picked.getEmail().equals(email)) {
             return upsert(workspaceId, userId, details);
         }
         boolean changed = applyOptionalFields(picked, details);
-        if (picked.getEmail() == null) {
+        if (email != null && picked.getEmail() == null) {
             Optional<Recipient> sameIdentity = recipientRepository.findIdentity(workspaceId, email,
                     picked.getFirstName(), picked.getLastName());
             if (sameIdentity.isPresent()) {
@@ -105,22 +109,57 @@ public class RecipientService {
         try {
             return recipientRepository.saveAndFlush(picked);
         } catch (DataIntegrityViolationException e) {
-            return recipientRepository.findIdentity(workspaceId, email, picked.getFirstName(), picked.getLastName())
-                    .orElseThrow(() -> e);
+            return recipientRepository.findIdentity(workspaceId, picked.getEmail(), picked.getFirstName(),
+                    picked.getLastName()).orElseThrow(() -> e);
         }
     }
 
     Recipient upsert(UUID workspaceId, UUID userId, RecipientDetails details) {
-        String email = EmailUtil.normalize(details.email());
+        String email = normalizeOptional(details.email());
         String firstName = details.firstName().trim();
         String lastName = details.lastName().trim();
 
-        Optional<Recipient> existing = recipientRepository.findIdentity(workspaceId, email, firstName, lastName);
-        if (existing.isPresent()) {
-            Recipient r = existing.get();
-            return applyOptionalFields(r, details) ? recipientRepository.save(r) : r;
+        if (email == null) {
+            // No unique index covers recipients without an email, so creation is serialized per workspace.
+            return tx.execute(status -> {
+                workspaceRepository.lockById(workspaceId);
+                return recipientRepository.findByNameAndDob(workspaceId, firstName, lastName, details.dob())
+                        .stream().findFirst()
+                        .map(r -> update(r, details))
+                        .orElseGet(() -> create(workspaceId, userId, firstName, lastName, null, details));
+            });
         }
 
+        Optional<Recipient> existing = recipientRepository.findIdentity(workspaceId, email, firstName, lastName);
+        if (existing.isPresent()) {
+            return update(existing.get(), details);
+        }
+        if (details.dob() != null) {
+            Optional<Recipient> withoutEmail = recipientRepository
+                    .findByNameAndDob(workspaceId, firstName, lastName, details.dob()).stream()
+                    .filter(r -> r.getEmail() == null)
+                    .findFirst();
+            if (withoutEmail.isPresent()) {
+                Recipient r = withoutEmail.get();
+                r.setEmail(email);
+                applyOptionalFields(r, details);
+                return recipientRepository.save(r);
+            }
+        }
+
+        try {
+            return create(workspaceId, userId, firstName, lastName, email, details);
+        } catch (DataIntegrityViolationException e) {
+            return recipientRepository.findIdentity(workspaceId, email, firstName, lastName).orElseThrow(() -> e);
+        }
+    }
+
+    private Recipient update(Recipient r, RecipientDetails details) {
+        return applyOptionalFields(r, details) ? recipientRepository.save(r) : r;
+    }
+
+    private Recipient create(UUID workspaceId, UUID userId, String firstName, String lastName, String email,
+                             RecipientDetails details) {
         Recipient r = new Recipient();
         r.setWorkspaceId(workspaceId);
         r.setFirstName(firstName);
@@ -128,11 +167,11 @@ public class RecipientService {
         r.setEmail(email);
         applyOptionalFields(r, details);
         r.setCreatedBy(userId);
-        try {
-            return recipientRepository.saveAndFlush(r);
-        } catch (DataIntegrityViolationException e) {
-            return recipientRepository.findIdentity(workspaceId, email, firstName, lastName).orElseThrow(() -> e);
-        }
+        return recipientRepository.saveAndFlush(r);
+    }
+
+    private static String normalizeOptional(String email) {
+        return email == null ? null : EmailUtil.normalize(email);
     }
 
     private static boolean applyOptionalFields(Recipient r, RecipientDetails d) {

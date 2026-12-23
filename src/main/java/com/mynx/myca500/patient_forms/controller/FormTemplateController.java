@@ -13,6 +13,8 @@ import com.mynx.myca500.patient_forms.dto.SavedComponentResponse;
 import com.mynx.myca500.patient_forms.dto.SentFormDailyCountsResponse;
 import com.mynx.myca500.patient_forms.dto.SentFormListItem;
 import com.mynx.myca500.patient_forms.dto.SentFormPreview;
+import com.mynx.myca500.patient_forms.dto.request.RegenerateLinkRequest;
+import com.mynx.myca500.patient_forms.dto.response.FormLinkViewResponse;
 import com.mynx.myca500.patient_forms.exception.ValidationException;
 import com.mynx.myca500.patient_forms.service.CurrentUserService;
 import com.mynx.myca500.patient_forms.service.FormAssignmentService;
@@ -182,6 +184,28 @@ public class FormTemplateController {
                                            @PathVariable UUID id, @PathVariable UUID sentFormId) {
         service.requireInWorkspace(workspace(jwt, workspaceId), id);
         return sentFormQueryService.preview(id, sentFormId);
+    }
+
+    @GetMapping("/{id}/sent-forms/{sentFormId}/link")
+    public FormLinkViewResponse sentFormLink(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+                                             @PathVariable UUID id, @PathVariable UUID sentFormId) {
+        UUID userId = currentUserService.resolve(jwt).getId();
+        UUID ws = workspaceAccessService.requireMember(userId, workspaceId).workspace().getId();
+        service.requireInWorkspace(ws, id);
+        return formAssignmentService.viewLink(ws, id, sentFormId, userId);
+    }
+
+    @PostMapping("/{id}/sent-forms/{sentFormId}/link/regenerate")
+    public FormLinkViewResponse regenerateSentFormLink(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+            @PathVariable UUID id, @PathVariable UUID sentFormId,
+            @Valid @RequestBody(required = false) RegenerateLinkRequest request) {
+        UUID userId = currentUserService.resolve(jwt).getId();
+        UUID ws = workspaceAccessService.requireMember(userId, workspaceId).workspace().getId();
+        service.requireInWorkspace(ws, id);
+        return formAssignmentService.regenerateLink(ws, id, sentFormId,
+                request == null ? null : request.expiresInHours(),
+                request != null && Boolean.TRUE.equals(request.email()), userId);
     }
 
     @PostMapping("/{id}/sent-forms/{sentFormId}/pdf/retry")

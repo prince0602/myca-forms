@@ -3,9 +3,11 @@ package com.mynx.myca500.patient_forms.repository;
 
 import com.mynx.myca500.patient_forms.entity.SentForm;
 import com.mynx.myca500.patient_forms.enums.SentFormStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,6 +15,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface SentFormRepository extends JpaRepository<SentForm, UUID> {
@@ -58,6 +61,12 @@ public interface SentFormRepository extends JpaRepository<SentForm, UUID> {
     default int markInProgress(UUID id, Instant now) {
         return draftIfOpen(id, SentFormStatus.IN_PROGRESS, now);
     }
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from SentForm s where s.id = :id and s.templateId = :templateId")
+    Optional<SentForm> lockByIdAndTemplateId(@Param("id") UUID id, @Param("templateId") UUID templateId);
+
+    Optional<SentForm> findByIdAndTemplateId(UUID id, UUID templateId);
 
     Page<SentForm> findByTemplateId(UUID templateId, Pageable pageable);
 
