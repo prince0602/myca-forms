@@ -3,12 +3,17 @@ package com.mynx.myca500.patient_forms.service;
 import com.mynx.myca500.patient_forms.dto.EmailDto;
 import com.mynx.myca500.patient_forms.dto.EmailSentResponse;
 import com.mynx.myca500.patient_forms.dto.FormLinkResponse;
+import com.mynx.myca500.patient_forms.dto.response.FormLinkViewResponse;
 import com.mynx.myca500.patient_forms.entity.FormTemplate;
 import com.mynx.myca500.patient_forms.entity.FormTemplateVersion;
 import com.mynx.myca500.patient_forms.entity.Recipient;
 import com.mynx.myca500.patient_forms.entity.SentForm;
+import com.mynx.myca500.patient_forms.enums.AuditAction;
+import com.mynx.myca500.patient_forms.enums.LinkState;
 import com.mynx.myca500.patient_forms.enums.SentFormStatus;
 import com.mynx.myca500.patient_forms.enums.TemplateStatus;
+import com.mynx.myca500.patient_forms.exception.BusinessException;
+import com.mynx.myca500.patient_forms.exception.ErrorCode;
 import com.mynx.myca500.patient_forms.exception.ResourceNotFoundException;
 import com.mynx.myca500.patient_forms.exception.ValidationException;
 import com.mynx.myca500.patient_forms.repository.FormTemplateRepository;
@@ -23,6 +28,7 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -38,6 +44,7 @@ public class FormAssignmentService {
     private final EmailService emailService;
     private final RecipientRepository recipients;
     private final FormUsageService formUsageService;
+    private final AuditService auditService;
 
     @Value("${app.environment-url}")
     private String environmentUrl;
@@ -93,28 +100,102 @@ public class FormAssignmentService {
         sentForms.save(sf);
 
         String token = formLinkService.create(sf.getId(), expiresAt);
-        String link = environmentUrl + "/forms/fill?token=" + token;
+        String link = linkUrl(token);
 
-        String messageId = null;
-        if (sendEmail) {
-            EmailSentResponse sent = emailService.send(
-                    EmailDto.fromTemplate(email, EMAIL_TEMPLATE, Map.of("link", link)));
-            messageId = sent.messageId();
-        }
+        String messageId = sendEmail ? emailLink(email, link) : null;
 
         return new FormLinkResponse(sf.getId().toString(), templateId.toString(), pinnedVersion,
                 token, link, expiresAt, messageId);
     }
 
 
+    @Transactional
+    public FormLinkViewResponse viewLink(UUID workspaceId, UUID templateId, UUID sentFormId, UUID actorUserId) {
+        SentForm sf = sentForms.findByIdAndTemplateId(sentFormId, templateId)
+                .orElseThrow(() -> new ResourceNotFoundException("Sent form not found: " + sentFormId));
+        LinkState state = stateOf(sf, Instant.now());
+        String link = state == LinkState.ACTIVE
+                ? formLinkService.recover(sentFormId).map(this::linkUrl).orElse(null)
+                : null;
+        auditService.record(AuditAction.FORM_LINK_VIEWED, actorUserId, workspaceId, sentFormId.toString(),
+                Map.of("state", state.name()));
+        return toView(sf, state, link);
+    }
+
+    @Transactional
+    public FormLinkViewResponse regenerateLink(UUID workspaceId, UUID templateId, UUID sentFormId,
+                                               Integer expiresInHours, boolean sendEmail, UUID actorUserId) {
+        SentForm sf = sentForms.lockByIdAndTemplateId(sentFormId, templateId)
+                .orElseThrow(() -> new ResourceNotFoundException("Sent form not found: " + sentFormId));
+        Instant now = Instant.now();
+        LinkState state = stateOf(sf, now);
+        if (state == LinkState.SUBMITTED) {
+            throw new BusinessException(ErrorCode.FORM_ALREADY_SUBMITTED);
+        }
+        if (state == LinkState.REVOKED) {
+            throw new BusinessException(ErrorCode.FORM_REVOKED);
+        }
+        if (sendEmail && (sf.getRecipientEmail() == null || sf.getRecipientEmail().isBlank())) {
+            sf.setRecipientEmail(savedEmail(workspaceId, sf.getRecipientId()));
+        }
+        FormTemplateVersion version = versions.findByTemplateIdAndVersionNumber(templateId, sf.getTemplateVersion())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Template " + templateId + " has no version " + sf.getTemplateVersion()));
+        Instant expiresAt = now.plus(resolveExpirationHours(expiresInHours, version), ChronoUnit.HOURS);
+
+        formLinkService.revokeAll(sentFormId, now);
+        String link = linkUrl(formLinkService.create(sentFormId, expiresAt));
+        sf.setExpiresAt(expiresAt);
+        sentForms.save(sf);
+        auditService.record(AuditAction.FORM_LINK_REGENERATED, actorUserId, workspaceId, sentFormId.toString(),
+                Map.of("emailed", sendEmail));
+        if (sendEmail) {
+            emailLink(sf.getRecipientEmail(), link);
+        }
+        return toView(sf, LinkState.ACTIVE, link);
+    }
+
     public String resolveRecipientEmail(UUID workspaceId, String recipientId, String email) {
         if (email != null && !email.isBlank()) {
             return email;
         }
+        return findRecipient(workspaceId, recipientId)
+                .orElseThrow(() -> new ResourceNotFoundException("Recipient not found: " + recipientId))
+                .getEmail();
+    }
+
+    private Optional<Recipient> findRecipient(UUID workspaceId, String recipientId) {
         return RecipientService.parseId(recipientId)
-                .flatMap(id -> recipients.findByIdAndWorkspaceId(id, workspaceId))
+                .flatMap(id -> recipients.findByIdAndWorkspaceId(id, workspaceId));
+    }
+
+    private String savedEmail(UUID workspaceId, String recipientId) {
+        return findRecipient(workspaceId, recipientId)
                 .map(Recipient::getEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("Recipient not found: " + recipientId));
+                .filter(email -> !email.isBlank())
+                .orElseThrow(() -> new BusinessException(ErrorCode.RECIPIENT_EMAIL_MISSING));
+    }
+
+    private String linkUrl(String token) {
+        return environmentUrl + "/forms/fill?token=" + token;
+    }
+
+    private String emailLink(String email, String link) {
+        EmailSentResponse sent = emailService.send(
+                EmailDto.fromTemplate(email, EMAIL_TEMPLATE, Map.of("link", link)));
+        return sent.messageId();
+    }
+
+    private static LinkState stateOf(SentForm sf, Instant now) {
+        if (sf.getSubmittedAt() != null) return LinkState.SUBMITTED;
+        if (sf.getRevokedAt() != null) return LinkState.REVOKED;
+        if (sf.getExpiresAt() != null && !now.isBefore(sf.getExpiresAt())) return LinkState.EXPIRED;
+        return LinkState.ACTIVE;
+    }
+
+    private static FormLinkViewResponse toView(SentForm sf, LinkState state, String link) {
+        return new FormLinkViewResponse(state, link, sf.getExpiresAt(), sf.getRecipientEmail(),
+                state == LinkState.ACTIVE || state == LinkState.EXPIRED);
     }
 
 

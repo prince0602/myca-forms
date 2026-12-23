@@ -15,6 +15,12 @@ import java.util.UUID;
 public interface FormLinkRepository extends JpaRepository<FormLink, UUID> {
     Optional<FormLink> findByTokenHash(String tokenHash);
 
+    long countBySentFormId(UUID sentFormId);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update FormLink l set l.revokedAt = :now where l.sentFormId = :sentFormId and l.revokedAt is null")
+    int revokeBySentFormId(@Param("sentFormId") UUID sentFormId, @Param("now") Instant now);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update FormLink l set l.usedAt = :now, l.lastAccessedAt = :now "
             + "where l.id = :id and l.usedAt is null")

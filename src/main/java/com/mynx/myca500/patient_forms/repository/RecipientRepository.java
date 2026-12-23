@@ -42,6 +42,15 @@ public interface RecipientRepository extends JpaRepository<Recipient, UUID> {
                                 @Param("lastName") String lastName, @Param("email") String email,
                                 @Param("dob") LocalDate dob, Pageable pageable);
 
+    @Query("select r from Recipient r where r.workspaceId = :workspaceId "
+            + "and lower(r.firstName) = lower(:firstName) and lower(r.lastName) = lower(:lastName) "
+            + "and (r.dob = :dob or (cast(:dob as LocalDate) is null and r.dob is null and r.email is null)) "
+            + "order by case when r.email is null then 0 else 1 end, r.createdAt desc")
+    List<Recipient> findByNameAndDob(@Param("workspaceId") UUID workspaceId,
+                                     @Param("firstName") String firstName,
+                                     @Param("lastName") String lastName,
+                                     @Param("dob") LocalDate dob);
+
     @Transactional
     @Modifying
     @Query("update Recipient r set r.lastSentAt = :sentAt where r.id = :id")
