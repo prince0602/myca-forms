@@ -16,12 +16,14 @@ import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
 @CrossOrigin(origins = "*")
 @RestController
+@RequestMapping("/api/workspaces/{workspaceId}/emails")
 @RequiredArgsConstructor
 public class EmailController {
 
@@ -30,12 +32,15 @@ public class EmailController {
     private final CurrentUserService currentUserService;
     private final WorkspaceAccessService workspaceAccessService;
 
-    @PostMapping("/api/v1/emails/send")
-    public EmailSentResponse send(@Valid @RequestBody EmailDto request) {
+    @PostMapping("/send")
+    public EmailSentResponse send(@AuthenticationPrincipal Jwt jwt,
+                                  @PathVariable String workspaceId,
+                                  @Valid @RequestBody EmailDto request) {
+        workspaceAccessService.requireMember(currentUserService.resolve(jwt).getId(), workspaceId);
         return emailService.send(request);
     }
 
-    @PostMapping("/api/workspaces/{workspaceId}/emails/send-form-link")
+    @PostMapping("/send-form-link")
     public EmailSentResponse sendFormLink(@AuthenticationPrincipal Jwt jwt,
                                           @PathVariable String workspaceId,
                                           @Valid @RequestBody SendFormLinkDto request) {
