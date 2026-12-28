@@ -35,22 +35,49 @@ Deployment:
           cpu: "1"
           memory: "1Gi"
       env:
-        SPRING_PROFILES_ACTIVE: vault:namespaced/data/mycaforms/mycaforms#SPRING_PROFILES_ACTIVE
         SPRING_APPLICATION_NAME: vault:namespaced/data/mycaforms/mycaforms#SPRING_APPLICATION_NAME
+        SPRING_DATASOURCE_URL: vault:namespaced/data/mycaforms/mycaforms#SPRING_DATASOURCE_URL
+        SPRING_DATASOURCE_USERNAME: vault:namespaced/data/mycaforms/mycaforms#SPRING_DATASOURCE_USERNAME
+        SPRING_DATASOURCE_PASSWORD: vault:namespaced/data/mycaforms/mycaforms#SPRING_DATASOURCE_PASSWORD
+        SPRING_DATASOURCE_DRIVER_CLASS_NAME: vault:namespaced/data/mycaforms/mycaforms#SPRING_DATASOURCE_DRIVER_CLASS_NAME
+        SPRING_JPA_HIBERNATE_DDL_AUTO: vault:namespaced/data/mycaforms/mycaforms#SPRING_JPA_HIBERNATE_DDL_AUTO
+        SPRING_JPA_SHOW_SQL: vault:namespaced/data/mycaforms/mycaforms#SPRING_JPA_SHOW_SQL
+        SPRING_DATA_REDIS_REPOSITORIES_ENABLED: vault:namespaced/data/mycaforms/mycaforms#SPRING_DATA_REDIS_REPOSITORIES_ENABLED
         SERVER_PORT: vault:namespaced/data/mycaforms/mycaforms#SERVER_PORT
-        AWS_SECRET_ACCESS_KEY: vault:namespaced/data/mycaforms/mycaforms#AWS_SECRET_ACCESS_KEY
-        AWS_ACCESS_KEY_ID: vault:namespaced/data/mycaforms/mycaforms#AWS_ACCESS_KEY_ID
+        SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: vault:namespaced/data/mycaforms/mycaforms#SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI
+        KEYCLOAK_CLIENT_ID: vault:namespaced/data/mycaforms/mycaforms#KEYCLOAK_CLIENT_ID
+        APP_PUBLIC_RATE_LIMIT_PER_MINUTE: vault:namespaced/data/mycaforms/mycaforms#APP_PUBLIC_RATE_LIMIT_PER_MINUTE
+        APP_PUBLIC_FAILURE_LIMIT_PER_MINUTE: vault:namespaced/data/mycaforms/mycaforms#APP_PUBLIC_FAILURE_LIMIT_PER_MINUTE
+        APP_EMAIL_FROM: vault:namespaced/data/mycaforms/mycaforms#APP_EMAIL_FROM
+        APP_ENVIRONMENT_URL: vault:namespaced/data/mycaforms/mycaforms#APP_ENVIRONMENT_URL
+        AWS_ACCESS_KEY: vault:namespaced/data/mycaforms/mycaforms#AWS_ACCESS_KEY
+        AWS_SECRET_KEY: vault:namespaced/data/mycaforms/mycaforms#AWS_SECRET_KEY
+        AWS_REGION: vault:namespaced/data/mycaforms/mycaforms#AWS_REGION
         S3_BUCKET_NAME: vault:namespaced/data/mycaforms/mycaforms#S3_BUCKET_NAME
         PRESIGNED_URL_TTL: vault:namespaced/data/mycaforms/mycaforms#PRESIGNED_URL_TTL
-        TENANT_ONBORDING_BASE_URL: vault:namespaced/data/mycaforms/mycaforms#TENANT_ONBORDING_BASE_URL
-        MULTITENANCY_MASTER_CONFIGURATION_ENDPOINT: vault:namespaced/data/mycaforms/mycaforms#TENANT_DB_CONFIG_URL
-        MULTITENANCY_TENANT_REPOSITORY_PACKAGES: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_REPOSITORY_PACKAGES
-        MULTITENANCY_TENANT_ENTITY_MANAGER_PACKAGES: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_ENTITY_MANAGER_PACKAGES
-        MULTITENANCY_TENANT_DATASOURCE_URL_PREFIX: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_DATASOURCE_URL_PREFIX
-        MULTITENANCY_TENANT_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
-        MULTITENANCY_TENANT_DATASOURCE_HIKARI_MINIMUM_IDLE: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_DATASOURCE_HIKARI_MINIMUM_IDLE
-        MULTITENANCY_TENANT_DATASOURCE_HIKARI_IDLE_TIMEOUT: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_DATASOURCE_HIKARI_IDLE_TIMEOUT
-        MULTITENANCY_TENANT_DATASOURCE_HIKARI_KEEP_ALIVE: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_DATASOURCE_HIKARI_KEEP_ALIVE
+        PDF_BUNDLE_TTL: vault:namespaced/data/mycaforms/mycaforms#PDF_BUNDLE_TTL
+        SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: vault:namespaced/data/mycaforms/mycaforms#SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE
+        SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: vault:namespaced/data/mycaforms/mycaforms#SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE
+        FORMS_IMAGE_PRESIGN_TTL: vault:namespaced/data/mycaforms/mycaforms#FORMS_IMAGE_PRESIGN_TTL
+        APP_EMAIL_PROVIDER: vault:namespaced/data/mycaforms/mycaforms#APP_EMAIL_PROVIDER
+        SMTP_HOST: vault:namespaced/data/mycaforms/mycaforms#SMTP_HOST
+        SMTP_PORT: vault:namespaced/data/mycaforms/mycaforms#SMTP_PORT
+        SMTP_USERNAME: vault:namespaced/data/mycaforms/mycaforms#SMTP_USERNAME
+        SMTP_PASSWORD: vault:namespaced/data/mycaforms/mycaforms#SMTP_PASSWORD
+        SPRING_MAIL_PROTOCOL: vault:namespaced/data/mycaforms/mycaforms#SPRING_MAIL_PROTOCOL
+        SPRING_MAIL_DEFAULT_ENCODING: vault:namespaced/data/mycaforms/mycaforms#SPRING_MAIL_DEFAULT_ENCODING
+        SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: vault:namespaced/data/mycaforms/mycaforms#SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH
+        SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: vault:namespaced/data/mycaforms/mycaforms#SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE
+        SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED: vault:namespaced/data/mycaforms/mycaforms#SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED
+        SPRING_MAIL_PROPERTIES_MAIL_SMTP_CONNECTIONTIMEOUT: vault:namespaced/data/mycaforms/mycaforms#SPRING_MAIL_PROPERTIES_MAIL_SMTP_CONNECTIONTIMEOUT
+        SPRING_MAIL_PROPERTIES_MAIL_SMTP_TIMEOUT: vault:namespaced/data/mycaforms/mycaforms#SPRING_MAIL_PROPERTIES_MAIL_SMTP_TIMEOUT
+        SPRING_MAIL_PROPERTIES_MAIL_SMTP_WRITETIMEOUT: vault:namespaced/data/mycaforms/mycaforms#SPRING_MAIL_PROPERTIES_MAIL_SMTP_WRITETIMEOUT
+        APP_SECURITY_AUDIENCE: vault:namespaced/data/mycaforms/mycaforms#APP_SECURITY_AUDIENCE
+        APP_SECURITY_ALLOWED_ORIGINS: vault:namespaced/data/mycaforms/mycaforms#APP_SECURITY_ALLOWED_ORIGINS
+        INTEGRATIONS_COBALT_CLIENT_ID: vault:namespaced/data/mycaforms/mycaforms#INTEGRATIONS_COBALT_CLIENT_ID
+        INTEGRATIONS_COBALT_CLIENT_SECRET: vault:namespaced/data/mycaforms/mycaforms#INTEGRATIONS_COBALT_CLIENT_SECRET
+        INTEGRATIONS_COBALT_BASE_URL: vault:namespaced/data/mycaforms/mycaforms#INTEGRATIONS_COBALT_BASE_URL
+        INTEGRATIONS_TOKEN_ENCRYPTION_KEY: vault:namespaced/data/mycaforms/mycaforms#INTEGRATIONS_TOKEN_ENCRYPTION_KEY
 Service:
   mycaforms:
     name: mycaforms
