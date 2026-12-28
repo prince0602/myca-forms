@@ -6,7 +6,7 @@ java_oviraforms_generic(
         ecrRepoName: "ovira-use1-prod-mycaforms-ecr",
         gitRepoName: "myca-forms",
         awsAccountId: "531246765100",
-        env: "pp",
+        env: "prod",
         awsRegion: "us-east-1",
         buildContextPath: "",
         dockerFilePath: "Dockerfile",
