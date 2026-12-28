@@ -2,91 +2,60 @@ global: {}
 fullnameOverride: ""
 ServiceAccount:
   automountServiceAccountToken: true
-  name: soap
+  name: mycaforms
 Deployment:
-  name: soap
+  name: mycaforms
   annotations:
     instrumentation.opentelemetry.io/inject-java: "trace/default"
     vault.security.banzaicloud.io/vault-addr: https://vault.secret-manager.svc.cluster.local:8200
     vault.security.banzaicloud.io/vault-role: vault_access
     vault.security.banzaicloud.io/vault-skip-verify: "true"
-  replicas: 5
+  replicas: 1
   strategy:
     rollingUpdate:
       maxSurge: 25%
       maxUnavailable: 25%
     type: RollingUpdate
   containers:
-    soap:
+    mycaforms:
       image:
-        registry: "973991485835.dkr.ecr.us-east-1.amazonaws.com"
-        repository: "mynx-use1-prod-soap-ecr"
-        tag: "v4.3.2"
+        registry: "531246765100.dkr.ecr.us-east-1.amazonaws.com"
+        repository: "ovira-use1-prod-mycaforms-ecr"
+        tag: "snapshot_1.0-SNAPSHOT_MBUG_254_Soap_184c33b"
       imagePullPolicy: IfNotPresent
       ports:
-        - containerPort: 8085
+        - containerPort: 9191
           protocol: TCP
           name: http
       resources:
         limits:
-          cpu: "4"
-          memory: "4Gi"
-        requests:
           cpu: "2"
           memory: "4Gi"
+        requests:
+          cpu: "1"
+          memory: "1Gi"
       env:
-        SPRING_PROFILES_ACTIVE: vault:namespaced/data/soap/soap#SPRING_PROFILES_ACTIVE
-        PATIENT_BASE_URL: vault:namespaced/data/soap/soap#PATIENT_BASE_URL
-        META_BASE_URL: vault:namespaced/data/soap/soap#META_BASE_URL
-        AWS_SECRET_ACCESS_KEY: vault:namespaced/data/soap/soap#AWS_SECRET_ACCESS_KEY
-        AWS_ACCESS_KEY_ID: vault:namespaced/data/soap/soap#AWS_ACCESS_KEY_ID
-        SOAP_NOTIF_TTL: vault:namespaced/data/soap/soap#SOAP_NOTIF_TTL
-        TOMCAT_ACCEPT_COUNT: vault:namespaced/data/soap/soap#TOMCAT_ACCEPT_COUNT
-        TOMCAT_MAX_CONNECTIONS: vault:namespaced/data/soap/soap#TOMCAT_MAX_CONNECTIONS
-        TOMCAT_CONNECTION_TIMEOUT: vault:namespaced/data/soap/soap#TOMCAT_CONNECTION_TIMEOUT
-        SOAP_NOTIFICATION_CRON: vault:namespaced/data/soap/soap#SOAP_NOTIFICATION_CRON
-        REDIS_HOST: vault:namespaced/data/soap/soap#REDIS_HOST
-        IDENTITY_BASE_URL: vault:namespaced/data/soap/soap#IDENTITY_BASE_URL
-        TENANT_ONBOARDING_URL: vault:namespaced/data/soap/soap#TENANT_ONBOARDING_URL
-        LOGO_FILE_NAME: vault:namespaced/data/soap/soap#LOGO_FILE_NAME
-        WATERMARK_FILE_NAME: vault:namespaced/data/soap/soap#WATERMARK_FILE_NAME
-        DATA_EXCHANGE_URL: vault:namespaced/data/soap/soap#DATA_EXCHANGE_URL
-        MULTITENANCY_TENANT_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: vault:namespaced/data/soap/soap#MULTITENANCY_TENANT_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
-        MULTITENANCY_TENANT_DATASOURCE_HIKARI_MINIMUM_IDLE: vault:namespaced/data/soap/soap#MULTITENANCY_TENANT_DATASOURCE_HIKARI_MINIMUM_IDLE
-        MULTITENANCY_TENANT_DATASOURCE_HIKARI_IDLE_TIMEOUT: vault:namespaced/data/soap/soap#MULTITENANCY_TENANT_DATASOURCE_HIKARI_IDLE_TIMEOUT
-        WEBSOCKET_BROKER_HEARTBEAT: vault:namespaced/data/soap/soap#WEBSOCKET_BROKER_HEARTBEAT
-        WEBSOCKET_STOMP_HEARTBEAT: vault:namespaced/data/soap/soap#WEBSOCKET_STOMP_HEARTBEAT
-        WEBSOCKET_DISCONNECT_DELAY: vault:namespaced/data/soap/soap#WEBSOCKET_DISCONNECT_DELAY
-        WEBSOCKET_STREAM_BYTE_LIMIT: vault:namespaced/data/soap/soap#WEBSOCKET_STREAM_BYTE_LIMIT
-        WEBSOCKET_MESSAGE_SIZE_LIMIT: vault:namespaced/data/soap/soap#WEBSOCKET_MESSAGE_SIZE_LIMIT
-        WEBSOCKET_SEND_BUFFER_SIZE_LIMIT: vault:namespaced/data/soap/soap#WEBSOCKET_SEND_BUFFER_SIZE_LIMIT
-        WEBSOCKET_SEND_TIME_LIMIT: vault:namespaced/data/soap/soap#WEBSOCKET_SEND_TIME_LIMIT
-        WEBSOCKET_TIME_TO_FIRST_MESSAGE: vault:namespaced/data/soap/soap#WEBSOCKET_TIME_TO_FIRST_MESSAGE
-        REDIS_LISTENER_ENABLED: vault:namespaced/data/soap/soap#REDIS_LISTENER_ENABLED
-        AUTHCENTRAL_BASE_URL: vault:namespaced/data/soap/soap#AUTHCENTRAL_BASE_URL
-        JAVA_OPTS: -XX:+UseContainerSupport -XX:MaxRAMPercentage=80 -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:+ExitOnOutOfMemoryError
-        LOGGING_MDC_INCLUDE_TRACE: vault:namespaced/data/soap/soap#LOGGING_MDC_INCLUDE_TRACE
-        LOGGING_MDC_EXCLUDE_TRACEID: vault:namespaced/data/soap/soap#LOGGING_MDC_EXCLUDE_TRACEID
-        LOGGING_MDC_EXCLUDE_SPANID: vault:namespaced/data/soap/soap#LOGGING_MDC_EXCLUDE_SPANID
-        SCRIBER_API_KEY: vault:namespaced/data/soap/soap#SCRIBER_API_KEY
-        SCRIBER_API_URL: vault:namespaced/data/soap/soap#SCRIBER_API_URL
-        CPT_FEE_BASE_URL: vault:namespaced/data/soap/soap#CPT_FEE_BASE_URL
+        SPRING_PROFILES_ACTIVE: vault:namespaced/data/mycaforms/mycaforms#SPRING_PROFILES_ACTIVE  
+        SPRING_APPLICATION_NAME: vault:namespaced/data/mycaforms/mycaforms#SPRING_APPLICATION_NAME
+        SERVER_PORT: vault:namespaced/data/mycaforms/mycaforms#SERVER_PORT
+        AWS_SECRET_ACCESS_KEY: vault:namespaced/data/mycaforms/mycaforms#AWS_SECRET_ACCESS_KEY
+        AWS_ACCESS_KEY_ID: vault:namespaced/data/mycaforms/mycaforms#AWS_ACCESS_KEY_ID
+        S3_BUCKET_NAME: vault:namespaced/data/mycaforms/mycaforms#S3_BUCKET_NAME
+        PRESIGNED_URL_TTL: vault:namespaced/data/mycaforms/mycaforms#PRESIGNED_URL_TTL
+        TENANT_ONBORDING_BASE_URL: vault:namespaced/data/mycaforms/mycaforms#TENANT_ONBORDING_BASE_URL
+        MULTITENANCY_MASTER_CONFIGURATION_ENDPOINT: vault:namespaced/data/mycaforms/mycaforms#TENANT_DB_CONFIG_URL
+        MULTITENANCY_TENANT_REPOSITORY_PACKAGES: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_REPOSITORY_PACKAGES
+        MULTITENANCY_TENANT_ENTITY_MANAGER_PACKAGES: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_ENTITY_MANAGER_PACKAGES
+        MULTITENANCY_TENANT_DATASOURCE_URL_PREFIX: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_DATASOURCE_URL_PREFIX
+        MULTITENANCY_TENANT_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        MULTITENANCY_TENANT_DATASOURCE_HIKARI_MINIMUM_IDLE: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_DATASOURCE_HIKARI_MINIMUM_IDLE
+        MULTITENANCY_TENANT_DATASOURCE_HIKARI_IDLE_TIMEOUT: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_DATASOURCE_HIKARI_IDLE_TIMEOUT
+        MULTITENANCY_TENANT_DATASOURCE_HIKARI_KEEP_ALIVE: vault:namespaced/data/mycaforms/mycaforms#MULTITENANCY_TENANT_DATASOURCE_HIKARI_KEEP_ALIVE
+        
 Service:
-  soap:
-    name: soap
+  mycaforms:
+    name: mycaforms
     ports:
       - port: 80
-        targetPort: 8085
+        targetPort: 9191
     sessionAffinity: None
-HorizontalPodAutoscaler:
-  soap:
-    name: soap
-    maxReplicas: 10
-    minReplicas: 6
-    metrics:
-      - type: Resource
-        resource:
-          name: cpu
-          target:
-            type: Utilization
-            averageUtilization: 50
