@@ -1,6 +1,6 @@
 @Library(value="ci@master", changelog=false) _
 
-helm_generic([
+helm_oviraforms_generic([
     directoryPath: "charts/patientforms",
     imageName: "ovira-use1-prod-mycaforms-ecr",
     app: "mycaforms",
