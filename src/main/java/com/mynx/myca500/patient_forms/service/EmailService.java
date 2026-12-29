@@ -38,7 +38,6 @@ public class EmailService {
     private final TemplateEngine templateEngine;
     private final SmtpEmailSender smtpEmailSender;
 
-    /** "smtp" (default) sends via SES SMTP; "ses" uses the SES SDK client. */
     @Value("${app.email.provider:smtp}")
     private String provider;
 
@@ -67,7 +66,6 @@ public class EmailService {
             body = Body.builder().html(content(html)).build();
 
             rawContent = html;
-            log.info("email send request: raw content={}", rawContent);
             isHtml = true;
         } else {
             subject = dto.subject().trim().replaceAll("[\\r\\n]+", " ");

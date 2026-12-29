@@ -41,6 +41,10 @@ public enum ErrorCode {
     EMAIL_SEND_FAILED(HttpStatus.BAD_GATEWAY, "Could not send email"),
 
     FORM_LIMIT_REACHED(HttpStatus.FORBIDDEN, "This workspace has used all of its forms for this month. Upgrade to send more."),
+    FORM_ALREADY_SUBMITTED(HttpStatus.CONFLICT, "This form has already been submitted."),
+    FORM_REVOKED(HttpStatus.CONFLICT, "This form has been cancelled and cannot be resent."),
+    FORM_RESEND_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "This form has been resent too many times. Try again later."),
+    RECIPIENT_EMAIL_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "This form has no recipient email address to send to."),
     PLAN_SEAT_LIMIT_REACHED(HttpStatus.FORBIDDEN, "This workspace has reached the maximum number of users for its plan."),
     PLAN_NOT_PURCHASABLE(HttpStatus.UNPROCESSABLE_ENTITY, "This plan cannot be purchased in the app."),
     ALREADY_ON_PLAN(HttpStatus.CONFLICT, "This workspace is already on this plan."),

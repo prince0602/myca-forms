@@ -7,6 +7,7 @@ import com.mynx.myca500.patient_forms.dto.FormTemplateDetailResponse;
 import com.mynx.myca500.patient_forms.dto.FormTemplateListItem;
 import com.mynx.myca500.patient_forms.dto.Paginated;
 import com.mynx.myca500.patient_forms.dto.PdfStatusResponse;
+import com.mynx.myca500.patient_forms.dto.ResendFormRequest;
 import com.mynx.myca500.patient_forms.dto.SaveFormTemplateRequest;
 import com.mynx.myca500.patient_forms.dto.SavedComponentRequest;
 import com.mynx.myca500.patient_forms.dto.SavedComponentResponse;
@@ -190,6 +191,17 @@ public class FormTemplateController {
                                                               @PathVariable UUID id, @PathVariable UUID sentFormId) {
         service.requireInWorkspace(workspace(jwt, workspaceId), id);
         return ResponseEntity.accepted().body(new PdfStatusResponse(pdfService.retry(id, sentFormId).name()));
+    }
+
+    @PostMapping("/{id}/sent-forms/{sentFormId}/resend")
+    public FormLinkResponse resendForm(@AuthenticationPrincipal Jwt jwt, @PathVariable String workspaceId,
+                                       @PathVariable UUID id, @PathVariable UUID sentFormId,
+                                       @Valid @RequestBody(required = false) ResendFormRequest request) {
+        UUID userId = currentUserService.resolve(jwt).getId();
+        UUID ws = workspaceAccessService.requireMember(userId, workspaceId).workspace().getId();
+        service.requireInWorkspace(ws, id);
+        return formAssignmentService.resend(ws, id, sentFormId,
+                request == null ? null : request.expiresInHours(), userId);
     }
 
     @PostMapping("/component")

@@ -20,4 +20,12 @@ public interface FormLinkRepository extends JpaRepository<FormLink, UUID> {
             + "where l.id = :id and l.usedAt is null")
     int markUsed(@Param("id") UUID id, @Param("now") Instant now);
 
+    @Modifying(flushAutomatically = true)
+    @Query("update FormLink l set l.revokedAt = :now where l.sentFormId = :sentFormId and l.revokedAt is null")
+    int revokeAll(@Param("sentFormId") UUID sentFormId, @Param("now") Instant now);
+
+    long countBySentFormId(UUID sentFormId);
+
+    long countBySentFormIdAndCreatedAtAfter(UUID sentFormId, Instant after);
+
 }

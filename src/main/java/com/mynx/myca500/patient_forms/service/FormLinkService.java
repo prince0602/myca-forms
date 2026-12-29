@@ -37,6 +37,18 @@ public class FormLinkService {
         return token;
     }
 
+
+    public String replace(UUID sentFormId, Instant expiresAt, Instant now) {
+        repo.revokeAll(sentFormId, now);
+        return create(sentFormId, expiresAt);
+    }
+
+
+    public long countResendsSince(UUID sentFormId, Instant since) {
+        return Math.min(repo.countBySentFormIdAndCreatedAtAfter(sentFormId, since),
+                repo.countBySentFormId(sentFormId) - 1);
+    }
+
     public FormLink validate(String token) {
                 FormLink link = findUsable(token);
                 link.setLastAccessedAt(Instant.now());
@@ -51,6 +63,7 @@ public class FormLinkService {
         FormLink link = repo.findByTokenHash(hash(token))
                 .orElseThrow(() -> new FormLinkException(Code.LINK_INVALID));
 
+        if (link.getRevokedAt() != null) throw new FormLinkException(Code.LINK_REVOKED);
         if (link.getExpiresAt() != null && !Instant.now().isBefore(link.getExpiresAt())) {
             throw new FormLinkException(Code.LINK_EXPIRED);
         }

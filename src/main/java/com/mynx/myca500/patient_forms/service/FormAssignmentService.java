@@ -1,14 +1,16 @@
 package com.mynx.myca500.patient_forms.service;
 
 import com.mynx.myca500.patient_forms.dto.EmailDto;
-import com.mynx.myca500.patient_forms.dto.EmailSentResponse;
 import com.mynx.myca500.patient_forms.dto.FormLinkResponse;
 import com.mynx.myca500.patient_forms.entity.FormTemplate;
 import com.mynx.myca500.patient_forms.entity.FormTemplateVersion;
 import com.mynx.myca500.patient_forms.entity.Recipient;
 import com.mynx.myca500.patient_forms.entity.SentForm;
+import com.mynx.myca500.patient_forms.enums.AuditAction;
 import com.mynx.myca500.patient_forms.enums.SentFormStatus;
 import com.mynx.myca500.patient_forms.enums.TemplateStatus;
+import com.mynx.myca500.patient_forms.exception.BusinessException;
+import com.mynx.myca500.patient_forms.exception.ErrorCode;
 import com.mynx.myca500.patient_forms.exception.ResourceNotFoundException;
 import com.mynx.myca500.patient_forms.exception.ValidationException;
 import com.mynx.myca500.patient_forms.repository.FormTemplateRepository;
@@ -38,6 +40,7 @@ public class FormAssignmentService {
     private final EmailService emailService;
     private final RecipientRepository recipients;
     private final FormUsageService formUsageService;
+    private final AuditService auditService;
 
     @Value("${app.environment-url}")
     private String environmentUrl;
@@ -45,6 +48,9 @@ public class FormAssignmentService {
 
     @Value("${forms.link.default-expiration-hours:72}")
     private int defaultExpirationHours;
+
+    @Value("${forms.link.resend-limit-per-hour:3}")
+    private int resendLimitPerHour;
 
     @Value("${forms.template.max-expiration-hours:8760}")
     private int maxExpirationHours;
@@ -73,9 +79,7 @@ public class FormAssignmentService {
         }
 
         int pinnedVersion = template.getCurrentVersion();
-        FormTemplateVersion version = versions.findByTemplateIdAndVersionNumber(templateId, pinnedVersion)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Template " + templateId + " has no version " + pinnedVersion));
+        FormTemplateVersion version = requireVersion(templateId, pinnedVersion);
 
         Instant now = Instant.now();
         Instant expiresAt = now.plus(resolveExpirationHours(expiresInHours, version), ChronoUnit.HOURS);
@@ -93,19 +97,70 @@ public class FormAssignmentService {
         sentForms.save(sf);
 
         String token = formLinkService.create(sf.getId(), expiresAt);
-        String link = environmentUrl + "/forms/fill?token=" + token;
+        String link = fillUrl(token);
 
         String messageId = null;
         if (sendEmail) {
-            EmailSentResponse sent = emailService.send(
-                    EmailDto.fromTemplate(email, EMAIL_TEMPLATE, Map.of("link", link)));
-            messageId = sent.messageId();
+            messageId = emailLink(email, link);
         }
 
         return new FormLinkResponse(sf.getId().toString(), templateId.toString(), pinnedVersion,
                 token, link, expiresAt, messageId);
     }
 
+
+
+    @Transactional
+    public FormLinkResponse resend(UUID workspaceId, UUID templateId, UUID sentFormId, Integer expiresInHours,
+                                   UUID actorId) {
+        SentForm sf = sentForms.findForUpdate(sentFormId, templateId)
+                .orElseThrow(() -> new ResourceNotFoundException("Sent form not found: " + sentFormId));
+        if (sf.getSubmittedAt() != null) {
+            throw new BusinessException(ErrorCode.FORM_ALREADY_SUBMITTED);
+        }
+        if (sf.getRevokedAt() != null) {
+            throw new BusinessException(ErrorCode.FORM_REVOKED);
+        }
+        String email = sf.getRecipientEmail();
+        if (email == null || email.isBlank()) {
+            throw new BusinessException(ErrorCode.RECIPIENT_EMAIL_REQUIRED);
+        }
+
+        FormTemplateVersion version = requireVersion(templateId, sf.getTemplateVersion());
+        int hours = resolveExpirationHours(expiresInHours, version);
+        Instant now = Instant.now();
+        if (formLinkService.countResendsSince(sentFormId, now.minus(1, ChronoUnit.HOURS)) >= resendLimitPerHour) {
+            throw new BusinessException(ErrorCode.FORM_RESEND_LIMIT);
+        }
+
+        Instant previousExpiresAt = sf.getExpiresAt();
+        Instant expiresAt = now.plus(hours, ChronoUnit.HOURS);
+        sf.setExpiresAt(expiresAt);
+        sentForms.save(sf);
+
+        String token = formLinkService.replace(sentFormId, expiresAt, now);
+        String link = fillUrl(token);
+        auditService.record(AuditAction.FORM_LINK_REGENERATED, actorId, workspaceId, sentFormId.toString(),
+                Map.of("previousExpiresAt", String.valueOf(previousExpiresAt), "expiresAt", expiresAt.toString()));
+        String messageId = emailLink(email, link);
+
+        return new FormLinkResponse(sentFormId.toString(), templateId.toString(), sf.getTemplateVersion(),
+                token, link, expiresAt, messageId);
+    }
+
+    private FormTemplateVersion requireVersion(UUID templateId, int versionNumber) {
+        return versions.findByTemplateIdAndVersionNumber(templateId, versionNumber)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Template " + templateId + " has no version " + versionNumber));
+    }
+
+    private String fillUrl(String token) {
+        return environmentUrl + "/forms/fill?token=" + token;
+    }
+
+    private String emailLink(String email, String link) {
+        return emailService.send(EmailDto.fromTemplate(email, EMAIL_TEMPLATE, Map.of("link", link))).messageId();
+    }
 
     public String resolveRecipientEmail(UUID workspaceId, String recipientId, String email) {
         if (email != null && !email.isBlank()) {

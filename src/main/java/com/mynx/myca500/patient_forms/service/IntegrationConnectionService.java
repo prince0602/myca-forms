@@ -29,8 +29,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class IntegrationConnectionService {
 
-    private static final EnumSet<IntegrationStatus> LOGGED_IN =
-            EnumSet.of(IntegrationStatus.LOGIN_ENTERED, IntegrationStatus.ACTIVATED, IntegrationStatus.CONNECTED);
+    // SUBMITTED is included because a shared access token can read before the workspace has its own login.
+    private static final EnumSet<IntegrationStatus> OPEN =
+            EnumSet.of(IntegrationStatus.SUBMITTED, IntegrationStatus.LOGIN_ENTERED,
+                    IntegrationStatus.ACTIVATED, IntegrationStatus.CONNECTED);
 
     private final IntegrationConnectionRepository connectionRepository;
     private final RecipientSourceLinkRepository linkRepository;
@@ -152,7 +154,7 @@ public class IntegrationConnectionService {
 
     @Transactional
     public void recordReadSucceeded(UUID connectionId) {
-        connectionRepository.markConnected(connectionId, clock.instant(), IntegrationStatus.CONNECTED, LOGGED_IN);
+        connectionRepository.markConnected(connectionId, clock.instant(), IntegrationStatus.CONNECTED, OPEN);
     }
 
     @Transactional
