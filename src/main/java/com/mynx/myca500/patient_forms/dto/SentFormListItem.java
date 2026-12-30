@@ -15,5 +15,6 @@ public record SentFormListItem(
         Instant submittedAt,
         Instant expiresAt,
         Instant revokedAt,
-        String sentBy) {
+        String sentBy,
+        String link) {
 }

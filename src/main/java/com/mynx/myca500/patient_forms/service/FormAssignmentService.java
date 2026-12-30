@@ -42,10 +42,6 @@ public class FormAssignmentService {
     private final FormUsageService formUsageService;
     private final AuditService auditService;
 
-    @Value("${app.environment-url}")
-    private String environmentUrl;
-
-
     @Value("${forms.link.default-expiration-hours:72}")
     private int defaultExpirationHours;
 
@@ -97,7 +93,7 @@ public class FormAssignmentService {
         sentForms.save(sf);
 
         String token = formLinkService.create(sf.getId(), expiresAt);
-        String link = fillUrl(token);
+        String link = formLinkService.fillUrl(token);
 
         String messageId = null;
         if (sendEmail) {
@@ -139,7 +135,7 @@ public class FormAssignmentService {
         sentForms.save(sf);
 
         String token = formLinkService.replace(sentFormId, expiresAt, now);
-        String link = fillUrl(token);
+        String link = formLinkService.fillUrl(token);
         auditService.record(AuditAction.FORM_LINK_REGENERATED, actorId, workspaceId, sentFormId.toString(),
                 Map.of("previousExpiresAt", String.valueOf(previousExpiresAt), "expiresAt", expiresAt.toString()));
         String messageId = emailLink(email, link);
@@ -152,10 +148,6 @@ public class FormAssignmentService {
         return versions.findByTemplateIdAndVersionNumber(templateId, versionNumber)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Template " + templateId + " has no version " + versionNumber));
-    }
-
-    private String fillUrl(String token) {
-        return environmentUrl + "/forms/fill?token=" + token;
     }
 
     private String emailLink(String email, String link) {
