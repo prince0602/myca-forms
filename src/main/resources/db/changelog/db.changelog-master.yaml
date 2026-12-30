@@ -55,3 +55,6 @@ databaseChangeLog:
   - include:
       file: changes/016-form-links-sent-form-index.sql
       relativeToChangelogFile: true
+  - include:
+      file: changes/017-form-links-token-encrypted.sql
+      relativeToChangelogFile: true
