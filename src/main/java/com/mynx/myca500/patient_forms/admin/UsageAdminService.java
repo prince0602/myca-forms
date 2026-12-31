@@ -152,10 +152,12 @@ public class UsageAdminService {
                        Map<String, Object> change) {
         Map<String, Object> details = new HashMap<>(change);
         details.put("reason", operator.reason());
-        details.put("source", "usage-admin");
+        details.put("source", operator.source());
         details.put("operatorEmail", operator.email());
-        details.put("osUser", String.valueOf(operator.osUser()));
-        details.put("host", String.valueOf(operator.host()));
+        if (AdminOperator.SOURCE_SCRIPT.equals(operator.source())) {
+            details.put("osUser", String.valueOf(operator.osUser()));
+            details.put("host", String.valueOf(operator.host()));
+        }
         details.put("at", Instant.now(clock).toString());
         auditService.record(action, operator.userId(), ws == null ? null : ws.getId(), target, details);
     }
