@@ -1,0 +1,9 @@
+@Library(value="ci@master", changelog=false) _
+
+helm_oviraforms_generic([
+    directoryPath: "charts/mycaforms",
+    imageName: "ovira-use1-prod-mycaforms-ecr",
+    app: "mycaforms",
+    prefix: "ovira-use1",
+    image_tag_helm_path: ".Deployment.containers.mycaforms.image.tag"
+])

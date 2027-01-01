@@ -1,0 +1,62 @@
+global: {}
+fullnameOverride: ""
+ServiceAccount:
+  automountServiceAccountToken: true
+  name: mycaforms
+Deployment:
+  name: mycaforms
+  annotations:
+    instrumentation.opentelemetry.io/inject-java: "trace/default"
+    vault.security.banzaicloud.io/vault-addr: https://vault.secret-manager.svc.cluster.local:8200
+    vault.security.banzaicloud.io/vault-role: vault_access
+    vault.security.banzaicloud.io/vault-skip-verify: "true"
+  replicas: 1
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  containers:
+    mycaforms:
+      image:
+        registry: "531246765100.dkr.ecr.us-east-1.amazonaws.com"
+        repository: "ovira-use1-prod-mycaforms-ecr"
+        tag: "snapshot_1.0.0_main_a55acf4"
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 9191
+          protocol: TCP
+          name: http
+      resources:
+        limits:
+          cpu: "2"
+          memory: "4Gi"
+        requests:
+          cpu: "1"
+          memory: "1Gi"
+      env:
+        APP_ENVIRONMENT_URL: vault:namespaced/data/mycaforms/mycaforms#APP_ENVIRONMENT_URL
+        AWS_ACCESS_KEY: vault:namespaced/data/mycaforms/mycaforms#AWS_ACCESS_KEY
+        AWS_REGION: vault:namespaced/data/mycaforms/mycaforms#AWS_REGION
+        AWS_SECRET_KEY: vault:namespaced/data/mycaforms/mycaforms#AWS_SECRET_KEY
+        INTEGRATIONS_COBALT_BASE_URL: vault:namespaced/data/mycaforms/mycaforms#INTEGRATIONS_COBALT_BASE_URL
+        INTEGRATIONS_COBALT_CLIENT_ID: vault:namespaced/data/mycaforms/mycaforms#INTEGRATIONS_COBALT_CLIENT_ID
+        INTEGRATIONS_COBALT_CLIENT_SECRET: vault:namespaced/data/mycaforms/mycaforms#INTEGRATIONS_COBALT_CLIENT_SECRET
+        INTEGRATIONS_TOKEN_ENCRYPTION_KEY: vault:namespaced/data/mycaforms/mycaforms#INTEGRATIONS_TOKEN_ENCRYPTION_KEY
+        NIXPACKS_JDK_VERSION: vault:namespaced/data/mycaforms/mycaforms#NIXPACKS_JDK_VERSION
+        S3_BUCKET_NAME: vault:namespaced/data/mycaforms/mycaforms#S3_BUCKET_NAME
+        SMTP_PASSWORD: vault:namespaced/data/mycaforms/mycaforms#SMTP_PASSWORD
+        SMTP_PORT: vault:namespaced/data/mycaforms/mycaforms#SMTP_PORT
+        SMTP_USERNAME: vault:namespaced/data/mycaforms/mycaforms#SMTP_USERNAME
+        SPRING_DATASOURCE_PASSWORD: vault:namespaced/data/mycaforms/mycaforms#SPRING_DATASOURCE_PASSWORD
+        SPRING_DATASOURCE_URL: vault:namespaced/data/mycaforms/mycaforms#SPRING_DATASOURCE_URL
+        SPRING_DATASOURCE_USERNAME: vault:namespaced/data/mycaforms/mycaforms#SPRING_DATASOURCE_USERNAME
+        SPRING_JPA_HIBERNATE_DDL_AUTO: vault:namespaced/data/mycaforms/mycaforms#SPRING_JPA_HIBERNATE_DDL_AUTO
+        SPRING_JPA_SHOW_SQL: vault:namespaced/data/mycaforms/mycaforms#SPRING_JPA_SHOW_SQL
+Service:
+  mycaforms:
+    name: mycaforms
+    ports:
+      - port: 80
+        targetPort: 9191
+    sessionAffinity: None

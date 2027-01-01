@@ -1,0 +1,6 @@
+@Library(value="ci@master", changelog=false) _
+helm([
+    repositoryUrl: "https://chartmuseum.mgmt.prod.oviraforms.com/",
+    directoryPath: "charts/mycaforms/",
+    ecrRepo: "531246765100.dkr.ecr.us-east-1.amazonaws.com"
+])

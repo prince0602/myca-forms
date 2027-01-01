@@ -3,12 +3,14 @@ package com.mynx.myca500.patient_forms.exception;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.mynx.myca500.patient_forms.controller.EmailController;
 import com.mynx.myca500.patient_forms.controller.FormTemplateController;
+import com.mynx.myca500.patient_forms.controller.IntegrationAdminController;
 import com.mynx.myca500.patient_forms.controller.IntegrationController;
 import com.mynx.myca500.patient_forms.controller.InvitationController;
 import com.mynx.myca500.patient_forms.controller.MeController;
 import com.mynx.myca500.patient_forms.controller.MemberController;
 import com.mynx.myca500.patient_forms.controller.OnboardingController;
 import com.mynx.myca500.patient_forms.controller.RecipientController;
+import com.mynx.myca500.patient_forms.controller.UsageAdminController;
 import com.mynx.myca500.patient_forms.controller.WorkspaceController;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -24,7 +26,8 @@ import java.util.Map;
 @RestControllerAdvice(assignableTypes = {MeController.class, OnboardingController.class,
         WorkspaceController.class, MemberController.class,
         FormTemplateController.class, EmailController.class, RecipientController.class,
-        InvitationController.class, IntegrationController.class})
+        InvitationController.class, IntegrationController.class,
+        UsageAdminController.class, IntegrationAdminController.class})
 public class RequestValidationExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

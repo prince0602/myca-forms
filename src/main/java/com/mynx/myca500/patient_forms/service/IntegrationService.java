@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 
 @Slf4j
@@ -114,8 +115,12 @@ public class IntegrationService {
             return EmrAccess.blocked(ErrorCode.INTEGRATIONS_NOT_CONFIGURED);
         }
         IntegrationConnection connection = connectionService.current(workspace.getId()).orElse(null);
-        if (connection == null || !connection.getStatus().hasLogin() || connection.getAccessTokenEncrypted() == null) {
+        if (connection == null) {
             return EmrAccess.blocked(ErrorCode.INTEGRATION_NOT_CONNECTED);
+        }
+        if (!hasOwnToken(connection)) {
+            return sharedAccessToken().isPresent()
+                    ? new EmrAccess(connection, null) : EmrAccess.blocked(ErrorCode.INTEGRATION_NOT_CONNECTED);
         }
         if (connection.isNeedsAttention()) {
             return EmrAccess.blocked(ErrorCode.INTEGRATION_NEEDS_ATTENTION);
@@ -127,11 +132,18 @@ public class IntegrationService {
     public ProviderPatientPage searchPatients(IntegrationConnection connection, PatientQuery query) {
         log.info("EMR patient search requested for connection {} (workspace {}, product {})",
                 connection.getId(), connection.getWorkspaceId(), connection.getProduct());
-        String accessToken = requireCipher().decrypt(connection.getAccessTokenEncrypted());
+        boolean ownToken = hasOwnToken(connection);
+        String accessToken = ownToken
+                ? requireCipher().decrypt(connection.getAccessTokenEncrypted())
+                : sharedAccessToken().orElseThrow(() -> new BusinessException(ErrorCode.INTEGRATION_NOT_CONNECTED));
         ProviderPatientPage page;
         try {
             page = requireProvider().searchPatients(accessToken, query);
         } catch (IntegrationProviderException e) {
+            if (e.getReason() == IntegrationProviderException.Reason.UNAUTHORIZED && !ownToken) {
+                log.error("The shared EMR access token was rejected; check integrations.cobalt.access-token");
+                throw new BusinessException(ErrorCode.INTEGRATION_UNAVAILABLE);
+            }
             if (e.getReason() == IntegrationProviderException.Reason.UNAUTHORIZED) {
                 log.warn("Connection {} access token rejected; marking it as needing attention", connection.getId());
                 connectionService.markNeedsAttention(connection.getId());
@@ -142,7 +154,9 @@ public class IntegrationService {
         }
         log.info("EMR patient search for connection {} returned {} patients (total {}), degraded={}",
                 connection.getId(), page.patients().size(), page.totalCount(), page.accessDegraded());
-        if (page.accessDegraded()) {
+        if (page.accessDegraded() && !ownToken) {
+            log.error("The shared EMR access token has lost EMR access; the account must be linked again");
+        } else if (page.accessDegraded()) {
             connectionService.markNeedsAttention(connection.getId());
         } else {
             connectionService.recordReadSucceeded(connection.getId());
@@ -180,12 +194,23 @@ public class IntegrationService {
 //    }
 
     private boolean isConfigured() {
-        return provider.getIfAvailable() != null && cipher.getIfAvailable() != null;
+        return provider.getIfAvailable() != null
+                && (cipher.getIfAvailable() != null || sharedAccessToken().isPresent());
+    }
+
+    private static boolean hasOwnToken(IntegrationConnection connection) {
+        return connection.getAccessTokenEncrypted() != null;
+    }
+
+    private Optional<String> sharedAccessToken() {
+        IntegrationProvider p = provider.getIfAvailable();
+        return p == null ? Optional.empty() : p.sharedAccessToken();
     }
 
     private void requireConfigured() {
-        requireProvider();
-        requireCipher();
+        if (!isConfigured()) {
+            throw new BusinessException(ErrorCode.INTEGRATIONS_NOT_CONFIGURED);
+        }
     }
 
     private IntegrationProvider requireProvider() {

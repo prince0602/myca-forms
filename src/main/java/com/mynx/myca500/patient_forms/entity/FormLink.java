@@ -24,6 +24,8 @@ public class FormLink {
     private UUID id;
 
     @Column(nullable = false, unique = true) private String tokenHash;
+    /** Encrypted raw token, so staff can be shown the link again. Null for links created without it. */
+    private String tokenEncrypted;
     @Column(nullable = false) private UUID sentFormId;
     private Instant expiresAt;
     private Instant usedAt;

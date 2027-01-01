@@ -44,6 +44,7 @@ public class SentFormQueryService {
     private final RecipientRepository recipients;
     private final FormUploadUrlResolver uploadUrls;
     private final FormResponsePdfService pdfs;
+    private final FormLinkService formLinks;
 
 
     public Paginated<SentFormListItem> list(UUID templateId, String recipientId, int page, int size) {
@@ -63,8 +64,9 @@ public class SentFormQueryService {
 
         Instant now = Instant.now();
         Map<String, String> names = recipientNames(result.getContent().stream().map(SentForm::getRecipientId).toList());
+        Map<UUID, String> links = formLinks.currentUrls(result.getContent().stream().map(SentForm::getId).toList());
         List<SentFormListItem> items = result.getContent().stream()
-                .map(s -> toItem(s, names.get(s.getRecipientId()), now)).toList();
+                .map(s -> toItem(s, names.get(s.getRecipientId()), links.get(s.getId()), now)).toList();
         return Paginated.of(result, items);
     }
 
@@ -87,7 +89,8 @@ public class SentFormQueryService {
         Map<String, Object> answers = saved.map(FormResponse::getAnswers).orElseGet(Map::of);
         FormResponsePdfService.PdfAccess pdf = saved.map(pdfs::access).orElse(FormResponsePdfService.PdfAccess.NONE);
         return new SentFormPreview(
-                toItem(form, recipientNames(List.of(form.getRecipientId())).get(form.getRecipientId()), Instant.now()),
+                toItem(form, recipientNames(List.of(form.getRecipientId())).get(form.getRecipientId()),
+                        formLinks.currentUrls(List.of(form.getId())).get(form.getId()), Instant.now()),
                 version.getLabel(),
                 version.getDescription(),
                 fields,
@@ -109,7 +112,7 @@ public class SentFormQueryService {
                 .collect(Collectors.toMap(r -> r.getId().toString(), Recipient::fullName));
     }
 
-    private static SentFormListItem toItem(SentForm s, String recipientName, Instant now) {
+    private static SentFormListItem toItem(SentForm s, String recipientName, String link, Instant now) {
         return new SentFormListItem(
                 s.getId().toString(),
                 s.getRecipientId(),
@@ -122,7 +125,8 @@ public class SentFormQueryService {
                 s.getSubmittedAt(),
                 s.getExpiresAt(),
                 s.getRevokedAt(),
-                s.getCreatedBy());
+                s.getCreatedBy(),
+                link);
     }
 
     private static SentFormStatus effectiveStatus(SentForm s, Instant now) {

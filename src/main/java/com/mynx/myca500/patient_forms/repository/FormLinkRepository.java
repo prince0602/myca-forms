@@ -8,6 +8,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,5 +21,15 @@ public interface FormLinkRepository extends JpaRepository<FormLink, UUID> {
     @Query("update FormLink l set l.usedAt = :now, l.lastAccessedAt = :now "
             + "where l.id = :id and l.usedAt is null")
     int markUsed(@Param("id") UUID id, @Param("now") Instant now);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update FormLink l set l.revokedAt = :now where l.sentFormId = :sentFormId and l.revokedAt is null")
+    int revokeAll(@Param("sentFormId") UUID sentFormId, @Param("now") Instant now);
+
+    List<FormLink> findBySentFormIdInAndRevokedAtIsNullOrderByCreatedAtAsc(Collection<UUID> sentFormIds);
+
+    long countBySentFormId(UUID sentFormId);
+
+    long countBySentFormIdAndCreatedAtAfter(UUID sentFormId, Instant after);
 
 }

@@ -33,6 +33,7 @@ import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -60,6 +61,7 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
 //            IntegrationProduct.MODMED_GASTRO, "ModmedGastro");
 
     private final RestClient client;
+    private final String sharedAccessToken;
 
     @Autowired
     public CobaltIntegrationProvider(CobaltProperties properties) {
@@ -71,6 +73,7 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
         if (isBlank(properties.clientId()) || isBlank(properties.clientSecret())) {
             throw new IllegalStateException("integrations.cobalt.client-id and client-secret must both be set");
         }
+        this.sharedAccessToken = trim(properties.accessToken());
         this.client = builder
                 .baseUrl(properties.baseUrl())
                 .defaultHeader("client_id", properties.clientId())
@@ -119,6 +122,11 @@ public class CobaltIntegrationProvider implements IntegrationProvider {
 //        }
 //        return body.token();
 //    }
+
+    @Override
+    public Optional<String> sharedAccessToken() {
+        return Optional.ofNullable(sharedAccessToken);
+    }
 
     @Override
     public ProviderPatientPage searchPatients(String accessToken, PatientQuery query) {
