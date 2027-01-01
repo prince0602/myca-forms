@@ -289,9 +289,35 @@ public class FormResponsePdfRenderer {
                 f.children().forEach(this::add);
                 if (breakBefore && out.size() == before) out.remove(before - 1);
             }
-            return trimBlankLines(out);
+            return keepHeadingsWithFigures(trimBlankLines(out));
         }
 
+
+        /** A line of text right above a diagram or a table is its heading: it must not stay behind on the page before. */
+        private static List<Block> keepHeadingsWithFigures(List<Block> blocks) {
+            List<Block> result = new ArrayList<>(blocks);
+            for (int i = 1; i < result.size(); i++) {
+                List<Run> runs = result.get(i).runs();
+                Run first = runs.stream().filter(r -> !r.isBlankText()).findFirst().orElse(null);
+                if (first == null || !(first.is("diagram") || first.is("table") || first.is("pair"))) continue;
+                int heading = i - 1;
+                while (heading >= 0 && isBlankLine(result.get(heading))) heading--;
+                if (heading < 0 || !isTextOnly(result.get(heading))) continue;
+                for (int k = heading; k < i; k++) {
+                    Block b = result.get(k);
+                    result.set(k, Block.of(b.tag(), join(b.style(), "page-break-after: avoid;"), b.runs()));
+                }
+            }
+            return List.copyOf(result);
+        }
+
+        private static boolean isBlankLine(Block b) {
+            return !b.rule() && !b.pageBreak() && b.runs().stream().allMatch(Run::isBlankText);
+        }
+
+        private static boolean isTextOnly(Block b) {
+            return !b.rule() && !b.pageBreak() && b.runs().stream().allMatch(r -> r.is("text"));
+        }
 
         private static List<Block> trimBlankLines(List<Block> blocks) {
             List<Block> kept = new ArrayList<>(blocks.size());
@@ -405,6 +431,7 @@ public class FormResponsePdfRenderer {
             final DocumentFieldRef ref;
             final FormFieldDto target;   // null for an unknown reference
             final boolean grid;
+            final double fullLabel;
             final double minLabel;
             final double minAnswer;
             final double weight;         // 0: keeps its own width
@@ -423,6 +450,7 @@ public class FormResponsePdfRenderer {
                 this.target = target;
                 this.grid = grid;
                 this.labelPx = labelPx;
+                this.fullLabel = labelPx;
                 this.minLabel = minLabel;
                 this.answerPx = answerPx;
                 this.minAnswer = minAnswer;
@@ -537,6 +565,7 @@ public class FormResponsePdfRenderer {
             }
             if (excess <= 0.01) return List.of(items);
 
+            for (Item i : items) i.labelPx = i.fullLabel; // more than one line anyway: no need to wrap labels too
             List<List<Item>> lines = new ArrayList<>();
             List<Item> line = new ArrayList<>();
             for (Item i : items) {

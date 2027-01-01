@@ -344,6 +344,44 @@ class FormResponsePdfRendererTest {
     }
 
     @Test
+    void rowSplitOverTwoLinesKeepsItsLabelsUnwrapped() throws IOException {
+        byte[] pdf = renderRows(Map.of("title", "Shift Supervisor"), flexRow(
+                item("employed", FieldType.RADIO, "Are you Employed:", "8.2%", "YES", "NO"),
+                item("title", FieldType.INPUT, "Title:", "11.6%"),
+                item("missed", FieldType.RADIO, "Have you missed work due to this injury?", "8.0%", "Nope", "Yep"),
+                item("days", FieldType.INPUT, "# of days?", "11.6%")));
+
+        float first = find(pdf, "Are you Employed:").y();
+        float second = find(pdf, "Have you missed work due to this injury?").y();
+        assertThat(second).isGreaterThan(first + 10);
+        assertThat(find(pdf, "Title:").y()).isCloseTo(first, within(3f));
+        assertThat(find(pdf, "# of days?").y()).isCloseTo(second, within(3f));
+    }
+
+    @Test
+    void headingMovesToTheNextPageTogetherWithItsDiagram() throws IOException {
+        DiagramConfig d = new DiagramConfig("body.png", List.of(new DiagramPoint("pt-1", "Knee", 0.5, 0.8)));
+        FormFieldDto car = field("car", FieldType.BODY_DIAGRAM, "", diagram(d), List.of());
+        List<DocumentBlock> blocks = new ArrayList<>();
+        for (int i = 0; i < 38; i++) {
+            blocks.add(new DocumentBlock(BlockTag.P, null, null, null, List.of(new DocumentText("line " + i, null))));
+        }
+        blocks.add(new DocumentBlock(BlockTag.P, null, null, null, List.of(new DocumentText("DAILY ACTIVITIES", null))));
+        blocks.add(new DocumentBlock(BlockTag.P, null, null, null, List.of(new DocumentFieldRef("car", null))));
+        FormFieldDto doc = field("doc", FieldType.DOCUMENT, "",
+                config(new DocumentContent(blocks), "", InputFormat.PLAIN, List.of(), null), List.of(car));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        renderer.render(new FormResponsePdfRenderer.Source("T", null, null, null, 1, List.of(doc), Map.of()),
+                new FakeAssets(), out);
+
+        byte[] pdf = out.toByteArray();
+        assertThat(PdfTestSupport.pages(pdf)).isEqualTo(2);
+        assertThat(PdfTestSupport.pageText(pdf, 1)).contains("line 37").doesNotContain("DAILY ACTIVITIES");
+        assertThat(PdfTestSupport.pageText(pdf, 2)).contains("DAILY ACTIVITIES");
+    }
+
+    @Test
     void checklistLinesShareTheirColumnsAndLongOptionsStayOnOneLine() throws IOException {
         byte[] pdf = renderRows(Map.of(),
                 flexRow(item("r1", FieldType.CHECKBOX, "", "98.3%", "Headaches", "Migraines", "Fainting", "Anxiety")),
