@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,7 +79,7 @@ class SavedComponentServiceTest {
         verify(repo, never()).saveAndFlush(any());
     }
 
-    /** The seed matches docs/commonComponent.json exactly, deserializes, and every field ref in the content exists. */
+    /** The seed matches commonComponent.json (test resources) exactly, deserializes, and every field ref in the content exists. */
     @Test
     void seededGlobalComponentsAreValid() throws Exception {
         String sql;
@@ -95,7 +94,7 @@ class SavedComponentServiceTest {
         assertThat(literals).hasSize(10);
 
         ObjectMapper mapper = new ObjectMapper();
-        JsonNode doc = mapper.readTree(Path.of("docs/commonComponent.json").toFile());
+        JsonNode doc = mapper.readTree(getClass().getResource("/commonComponent.json"));
         assertThat(doc).hasSize(literals.size() / 2);
         for (int i = 0; i < literals.size(); i += 2) {
             assertThat(mapper.readTree(literals.get(i))).isEqualTo(doc.get(i / 2).get("content"));

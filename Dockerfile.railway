@@ -1,0 +1,16 @@
+# Test environment (Railway) only. Production uses ./Dockerfile, which expects Jenkins to have built target/*.jar.
+# Selected by the Railway service variable RAILWAY_DOCKERFILE_PATH=Dockerfile.railway
+
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /build
+COPY pom.xml .
+COPY src ./src
+RUN mvn -B -Dmaven.test.skip=true package
+
+FROM eclipse-temurin:17-jre-jammy
+# Java needs fontconfig to draw and measure text for the PDFs
+RUN apt-get update && apt-get install -y --no-install-recommends fontconfig
+WORKDIR /app
+COPY --from=build /build/target/*.jar app.jar
+# Railway provides PORT; without it the application's own default applies
+ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS} ${PORT:+-Dserver.port=$PORT} -jar app.jar"]

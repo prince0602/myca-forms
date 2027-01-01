@@ -1,0 +1,460 @@
+[
+  {
+    "name": "Form title banner",
+    "content": {
+      "blocks": [
+        {
+          "tag": "h1",
+          "style": {
+            "textAlign": "center"
+          },
+          "children": [
+            {
+              "text": "Form Title",
+              "style": {
+                "fontWeight": 700,
+                "color": "#2B6F8C",
+                "fontSize": "32px"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "style": {
+            "textAlign": "center"
+          },
+          "children": [
+            {
+              "text": "Add a short description or instructions for whoever fills in this form.",
+              "style": {
+                "color": "#6B7C87",
+                "fontSize": "14px"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "hr",
+          "className": "divider",
+          "style": {
+            "borderTop": "3px solid #2B6F8C"
+          }
+        }
+      ]
+    },
+    "fields": []
+  },
+  {
+    "name": "Section heading",
+    "content": {
+      "blocks": [
+        {
+          "tag": "h2",
+          "style": {
+            "backgroundColor": "#E8F2F6",
+            "border": "1px solid #C9DFE8",
+            "padding": "4px 8px"
+          },
+          "children": [
+            {
+              "text": "Section title",
+              "style": {
+                "fontWeight": 700,
+                "color": "#14323F",
+                "fontSize": "18px"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "children": [
+            {
+              "text": "Add a short instruction for this section here.",
+              "style": {
+                "color": "#6B7C87",
+                "fontSize": "13px",
+                "fontStyle": "italic"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "fields": []
+  },
+  {
+    "name": "Contact information",
+    "content": {
+      "blocks": [
+        {
+          "tag": "h3",
+          "style": {
+            "border": "1px solid #C9DFE8",
+            "backgroundColor": "#E8F2F6",
+            "padding": "4px 8px"
+          },
+          "children": [
+            {
+              "text": "Contact information",
+              "style": {
+                "fontWeight": 700,
+                "color": "#2B6F8C",
+                "fontSize": "18px"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "style": {
+            "display": "flex",
+            "flexWrap": "wrap",
+            "alignItems": "center",
+            "justifyContent": "space-between",
+            "gap": "4px 8px"
+          },
+          "children": [
+            {
+              "field": "firstName",
+              "style": {
+                "width": "48%"
+              }
+            },
+            {
+              "field": "lastName",
+              "style": {
+                "width": "48%"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "style": {
+            "display": "flex",
+            "flexWrap": "wrap",
+            "alignItems": "center",
+            "justifyContent": "space-between",
+            "gap": "4px 8px"
+          },
+          "children": [
+            {
+              "field": "email",
+              "style": {
+                "width": "48%"
+              }
+            },
+            {
+              "field": "phone",
+              "style": {
+                "width": "48%"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "children": [
+            {
+              "field": "company",
+              "style": {
+                "width": "100%"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "children": [
+            {
+              "field": "address",
+              "style": {
+                "width": "100%"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "fields": [
+      {
+        "id": "fld-firstName",
+        "name": "firstName",
+        "label": "First name",
+        "type": "Input",
+        "required": true,
+        "config": {
+          "format": "Plain",
+          "maxLength": 50
+        },
+        "children": []
+      },
+      {
+        "id": "fld-lastName",
+        "name": "lastName",
+        "label": "Last name",
+        "type": "Input",
+        "required": true,
+        "config": {
+          "format": "Plain",
+          "maxLength": 50
+        },
+        "children": []
+      },
+      {
+        "id": "fld-email",
+        "name": "email",
+        "label": "Email",
+        "type": "Input",
+        "required": true,
+        "config": {
+          "format": "Plain",
+          "maxLength": 100
+        },
+        "children": []
+      },
+      {
+        "id": "fld-phone",
+        "name": "phone",
+        "label": "Phone",
+        "type": "Input",
+        "required": false,
+        "config": {
+          "format": "Plain",
+          "maxLength": 20
+        },
+        "children": []
+      },
+      {
+        "id": "fld-company",
+        "name": "company",
+        "label": "Company or organization",
+        "type": "Input",
+        "required": false,
+        "config": {
+          "format": "Plain",
+          "maxLength": 100
+        },
+        "children": []
+      },
+      {
+        "id": "fld-address",
+        "name": "address",
+        "label": "Address",
+        "type": "Input",
+        "required": false,
+        "config": {
+          "format": "TextArea",
+          "maxLength": 300
+        },
+        "children": []
+      }
+    ]
+  },
+  {
+    "name": "Checklist table",
+    "content": {
+      "blocks": [
+        {
+          "tag": "h3",
+          "style": {
+            "border": "1px solid #C9DFE8",
+            "backgroundColor": "#E8F2F6",
+            "padding": "4px 8px"
+          },
+          "children": [
+            {
+              "text": "Checklist",
+              "style": {
+                "fontWeight": 700,
+                "color": "#2B6F8C",
+                "fontSize": "18px"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "children": [
+            {
+              "text": "Tick every item that applies and add the date and any notes.",
+              "style": {
+                "color": "#6B7C87",
+                "fontSize": "13px"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "children": [
+            {
+              "field": "checklist",
+              "style": {
+                "width": "100%"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "children": [
+            {
+              "field": "comments",
+              "style": {
+                "width": "100%"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "fields": [
+      {
+        "id": "fld-checklist",
+        "name": "checklist",
+        "label": "",
+        "type": "Table",
+        "required": false,
+        "config": {
+          "columns": [
+            {
+              "id": "col-done",
+              "label": "Done",
+              "type": "Checkbox"
+            },
+            {
+              "id": "col-date",
+              "label": "Date",
+              "type": "Date"
+            },
+            {
+              "id": "col-notes",
+              "label": "Notes",
+              "type": "Text"
+            }
+          ],
+          "rowLabels": [
+            "Item 1",
+            "Item 2",
+            "Item 3",
+            "Item 4",
+            "Item 5"
+          ],
+          "allowAddRows": true
+        },
+        "children": []
+      },
+      {
+        "id": "fld-comments",
+        "name": "comments",
+        "label": "Additional comments",
+        "type": "Input",
+        "required": false,
+        "config": {
+          "format": "TextArea",
+          "maxLength": 500
+        },
+        "children": []
+      }
+    ]
+  },
+  {
+    "name": "Consent and signature",
+    "content": {
+      "blocks": [
+        {
+          "tag": "h3",
+          "style": {
+            "border": "1px solid #C9DFE8",
+            "backgroundColor": "#E8F2F6",
+            "padding": "4px 8px"
+          },
+          "children": [
+            {
+              "text": "Consent",
+              "style": {
+                "fontWeight": 700,
+                "color": "#2B6F8C",
+                "fontSize": "18px"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "blockquote",
+          "children": [
+            {
+              "text": "I confirm that the information provided is accurate and I agree to the terms of this form and to the use of my details for the purpose it was collected.",
+              "style": {
+                "fontSize": "13px",
+                "color": "#33434d"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "children": [
+            {
+              "field": "agree"
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "children": [
+            {
+              "field": "signature",
+              "style": {
+                "width": "100%"
+              }
+            }
+          ]
+        },
+        {
+          "tag": "p",
+          "children": [
+            {
+              "field": "signedOn",
+              "style": {
+                "width": "48%"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "fields": [
+      {
+        "id": "fld-agree",
+        "name": "agree",
+        "label": "I have read and agree to the above.",
+        "type": "Checkbox",
+        "required": true,
+        "config": {},
+        "children": []
+      },
+      {
+        "id": "fld-signature",
+        "name": "signature",
+        "label": "Signature",
+        "type": "Signature",
+        "required": true,
+        "config": {},
+        "children": []
+      },
+      {
+        "id": "fld-signedOn",
+        "name": "signedOn",
+        "label": "Date",
+        "type": "Date",
+        "required": true,
+        "config": {},
+        "children": []
+      }
+    ]
+  }
+]
