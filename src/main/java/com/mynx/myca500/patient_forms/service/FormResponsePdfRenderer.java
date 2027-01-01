@@ -39,6 +39,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
@@ -69,8 +70,19 @@ public class FormResponsePdfRenderer {
     private static final double IMAGE_MAX_W_MM = 120;
     private static final double IMAGE_MAX_H_MM = 90;
     private static final int MAX_ONE_LINE_VALUE = 80;
-    /** Width a text cell of a row is assumed to take, in percent, when sharing the rest among the fields. */
-    private static final double ROW_LABEL_SHARE = 12;
+    /** Printable width of a page, in px: Letter minus the template's side margins. */
+    private static final double ROW_PX = 736;
+    private static final double MIN_GAP_PX = 8;
+    /** Right padding of a label ({@code td.lbl}), with a little slack for rounding. */
+    private static final double LABEL_PAD_PX = 5;
+    /** Shortest underline an unanswered field keeps when its row is tight. */
+    private static final double MIN_LINE_PX = 40;
+    /** Box and spacing of an option ({@code span.cb}, {@code span.opt}). */
+    private static final double BOX_PX = 18;
+    private static final double OPTION_GAP_PX = 12;
+    private static final double SIGNATURE_PX = 180;
+    /** Labels shorter than this never wrap, however tight their row. */
+    private static final double MIN_WRAPPED_LABEL_PX = 110;
     /** A checkbox/radio field at least this wide (percent of the row) prints its options as a grid. */
     private static final double GRID_MIN_SHARE = 55;
     /** Width of a field in a row that has no width of its own, in percent. */
@@ -130,7 +142,12 @@ public class FormResponsePdfRenderer {
         static Block breakPage() { return new Block("p", null, false, true, List.of()); }
     }
 
-    public record Option(String label, boolean checked) {
+    /** {@code width} is the CSS width of the option's column in a grid, else null. */
+    public record Option(String label, boolean checked, String width) {
+
+        Option(String label, boolean checked) { this(label, checked, null); }
+
+        Option withWidth(String newWidth) { return new Option(label, checked, newWidth); }
     }
 
     public record Cell(String text, Boolean checked) {
@@ -190,8 +207,8 @@ public class FormResponsePdfRenderer {
         static Run labelCell(String text, String style) { return of("label", text, style); }
         static Run gap(String style) { return of("gap", null, style); }
 
-        static Run slot(String label, List<Run> parts, String style) {
-            return new Run("slot", null, style, label, null, null, null, null, null, null, false, null, parts, null, 0, 0);
+        static Run slot(List<Run> parts, String style) {
+            return new Run("slot", null, style, null, null, null, null, null, null, null, false, null, parts, null, 0, 0);
         }
 
         Run withStyle(String newStyle) {
@@ -336,6 +353,7 @@ public class FormResponsePdfRenderer {
         private void document(FormFieldDto f) {
             if (f.config().document() == null) return;
             List<DocumentBlock> blocks = nz(f.config().document().blocks());
+            Map<Integer, double[]> columns = sharedColumns(blocks);
             int ordinal = 0;
             for (int i = 0; i < blocks.size(); i++) {
                 DocumentBlock b = blocks.get(i);
@@ -347,7 +365,7 @@ public class FormResponsePdfRenderer {
                 }
                 if (isFlex(b)) {
                     out.add(Block.of(tag.name().toLowerCase(Locale.ROOT), css(b.style()),
-                            List.of(row(nz(b.children())))));
+                            row(nz(b.children()), fontOf(b), columns.get(i))));
                     ordinal = 0;
                     continue;
                 }
@@ -377,46 +395,171 @@ public class FormResponsePdfRenderer {
         }
 
 
-        private Run row(List<DocumentInline> children) {
-            List<DocumentInline> items = children.stream()
+        /**
+         * One item of a flex row, in px. The builder's width is that of the answer alone: the label stands in front
+         * of it and takes its own room.
+         */
+        private static final class Item {
+            final Run text;              // a text of the row; null for a field
+            final String label;
+            final DocumentFieldRef ref;
+            final FormFieldDto target;   // null for an unknown reference
+            final boolean grid;
+            final double minLabel;
+            final double minAnswer;
+            double labelPx;
+            double answerPx;
+
+            Item(Run text, double labelPx) {
+                this(text, null, null, null, false, labelPx, labelPx, 0, 0);
+            }
+
+            Item(Run text, String label, DocumentFieldRef ref, FormFieldDto target, boolean grid,
+                 double labelPx, double minLabel, double answerPx, double minAnswer) {
+                this.text = text;
+                this.label = label;
+                this.ref = ref;
+                this.target = target;
+                this.grid = grid;
+                this.labelPx = labelPx;
+                this.minLabel = minLabel;
+                this.answerPx = answerPx;
+                this.minAnswer = minAnswer;
+            }
+
+            double width() { return labelPx + answerPx; }
+        }
+
+        /** Lays a flex block out as the builder does: items spread over the line, wrapping to a next one if they must. */
+        private List<Run> row(List<DocumentInline> children, PdfTextWidth.Font font, double[] sharedColumns) {
+            List<Item> items = new ArrayList<>();
+            for (DocumentInline in : rowItems(children)) items.add(item(in, font));
+            if (items.isEmpty()) return List.of();
+
+            List<Run> lines = new ArrayList<>();
+            for (List<Item> line : fit(items)) lines.add(line(line, font, sharedColumns));
+            return lines;
+        }
+
+        private static List<DocumentInline> rowItems(List<DocumentInline> children) {
+            return children.stream()
                     .filter(in -> in instanceof DocumentFieldRef
                             || in instanceof DocumentText t && t.text() != null && !t.text().isBlank())
                     .toList();
-            double fields = 0;
-            int texts = 0;
-            for (DocumentInline in : items) {
-                if (in instanceof DocumentFieldRef ref) fields += widthOf(ref);
-                else texts++;
-            }
-            double free = Math.max(0, 100 - fields - ROW_LABEL_SHARE * texts);
-            int gaps = Math.max(1, items.size() - 1);
-            String gap = String.format(Locale.ROOT, "width: %.1f%%;", free / gaps);
+        }
 
+        private Item item(DocumentInline in, PdfTextWidth.Font font) {
+            if (in instanceof DocumentText t) {
+                String text = clean(t.text().strip());
+                return new Item(Run.labelCell(text, css(t.style())), font.with(t.style()).width(text) + LABEL_PAD_PX);
+            }
+            DocumentFieldRef ref = (DocumentFieldRef) in;
+            FormFieldDto target = resolve(ref);
+            double answer = widthOf(ref) * ROW_PX / 100;
+            if (target == null) return new Item(null, null, ref, null, false, 0, 0, answer, Math.min(answer, MIN_LINE_PX));
+
+            String label = target.label().isBlank() ? null : clean(target.label().strip());
+            double labelPx = label == null ? 0 : font.width(label) + LABEL_PAD_PX;
+            boolean grid = isGrid(ref, target);
+            double needed = grid ? total(naturalColumns(target, font, ROW_PX)) : needed(target, font);
+            return new Item(null, label, ref, target, grid, labelPx, minLabel(label, labelPx, font),
+                    Math.max(answer, needed), needed);
+        }
+
+        /** The least width that prints the answer on one line. */
+        private double needed(FormFieldDto f, PdfTextWidth.Font font) {
+            Object value = answers.get(f.id());
+            if (isChoice(f) && !f.config().options().isEmpty()) {
+                return f.config().options().stream()
+                        .mapToDouble(o -> BOX_PX + font.width(clean(o.label())) + OPTION_GAP_PX).sum() + 2;
+            }
+            return switch (f.type()) {
+                case SIGNATURE -> SIGNATURE_PX;
+                case TABLE, BODY_DIAGRAM -> ROW_PX / 4;
+                default -> {
+                    String text = value == null ? "" : text(f, value);
+                    boolean oneLine = text.length() <= MAX_ONE_LINE_VALUE && text.indexOf('\n') < 0;
+                    yield oneLine ? Math.max(MIN_LINE_PX, font.width(text) + 6) : ROW_PX / 4;
+                }
+            };
+        }
+
+        /** A long label may wrap onto two lines, never inside a word. */
+        private static double minLabel(String label, double labelPx, PdfTextWidth.Font font) {
+            if (label == null || labelPx <= MIN_WRAPPED_LABEL_PX) return labelPx;
+            double longestWord = 0;
+            for (String word : label.split("\\s+")) longestWord = Math.max(longestWord, font.width(word));
+            return Math.min(labelPx, Math.max(MIN_WRAPPED_LABEL_PX, Math.max(longestWord, labelPx * 0.6) + LABEL_PAD_PX));
+        }
+
+        /** Makes the items fit: first shorter answers, then wrapped labels, then more lines. */
+        private static List<List<Item>> fit(List<Item> items) {
+            double excess = excess(items);
+            if (excess > 0) {
+                double slack = items.stream().mapToDouble(i -> i.answerPx - i.minAnswer).sum();
+                double share = slack <= 0 ? 0 : Math.min(1, excess / slack);
+                for (Item i : items) i.answerPx -= (i.answerPx - i.minAnswer) * share;
+                excess = excess(items);
+            }
+            if (excess > 0.01) {
+                // the longest label wraps first; short ones next to it stay on one line
+                for (Item i : items.stream().sorted((a, b) -> Double.compare(b.labelPx, a.labelPx)).toList()) {
+                    if (excess <= 0.01) break;
+                    if (i.minLabel >= i.labelPx) continue;
+                    i.labelPx = i.minLabel; // a wrapped label gains nothing from being wider than its two lines
+                    excess = excess(items);
+                }
+            }
+            if (excess <= 0.01) return List.of(items);
+
+            List<List<Item>> lines = new ArrayList<>();
+            List<Item> line = new ArrayList<>();
+            for (Item i : items) {
+                line.add(i);
+                if (line.size() > 1 && excess(line) > 0.01) {
+                    line.remove(line.size() - 1);
+                    lines.add(line);
+                    line = new ArrayList<>(List.of(i));
+                }
+            }
+            lines.add(line);
+            return lines;
+        }
+
+        private static double excess(List<Item> items) {
+            return items.stream().mapToDouble(Item::width).sum() + MIN_GAP_PX * (items.size() - 1) - ROW_PX;
+        }
+
+        private Run line(List<Item> items, PdfTextWidth.Font font, double[] sharedColumns) {
+            double free = Math.max(0, ROW_PX - items.stream().mapToDouble(Item::width).sum());
+            String gap = width(free / Math.max(1, items.size() - 1));
             List<Run> cells = new ArrayList<>();
-            for (int i = 0; i < items.size(); i++) {
-                if (i > 0) cells.add(Run.gap(gap));
-                DocumentInline in = items.get(i);
-                if (in instanceof DocumentText t) {
-                    cells.add(Run.labelCell(clean(t.text().strip()), join(css(t.style()), "width: 1%;")));
+            for (Item i : items) {
+                if (!cells.isEmpty()) cells.add(Run.gap(gap));
+                if (i.text != null) {
+                    cells.add(i.text.withStyle(join(i.text.style(), width(i.labelPx))));
                     continue;
                 }
-                DocumentFieldRef ref = (DocumentFieldRef) in;
-                double share = widthOf(ref);
-                String width = String.format(Locale.ROOT, "width: %.1f%%;", share);
-                FormFieldDto target = resolve(ref);
-                if (target == null) {
-                    cells.add(Run.slot(null, List.of(Run.value("", null)), width));
-                    continue;
+                if (i.label != null) {
+                    boolean wraps = i.labelPx < font.width(i.label);
+                    cells.add(Run.labelCell(i.label, width(i.labelPx) + (wraps ? " white-space: normal; line-height: 1.3;" : "")));
                 }
-                Object value = answers.get(target.id());
-                List<Run> parts = (target.type() == FieldType.CHECKBOX || target.type() == FieldType.RADIO)
-                        && share >= GRID_MIN_SHARE && target.config().options().size() >= 3
-                        ? List.of(grid(target, value))
-                        : answer(target, value, null);
-                cells.add(Run.slot(target.label().isBlank() ? null : clean(target.label()), parts, width));
+                cells.add(Run.slot(parts(i, font, sharedColumns), width(i.answerPx)));
             }
             if (items.size() == 1) cells.add(Run.gap(gap)); // a lone field keeps its width, at the start
             return Run.row(cells);
+        }
+
+        private List<Run> parts(Item i, PdfTextWidth.Font font, double[] sharedColumns) {
+            if (i.target == null) return List.of(Run.value("", null));
+            Object value = answers.get(i.target.id());
+            if (!i.grid) return answer(i.target, value, null);
+            double[] natural = sharedColumns != null ? sharedColumns : naturalColumns(i.target, font, i.answerPx);
+            return List.of(grid(i.target, value, spread(natural, i.answerPx)));
+        }
+
+        private static String width(double px) {
+            return String.format(Locale.ROOT, "width: %.1f%%;", Math.min(100, px * 100 / ROW_PX));
         }
 
         private static double widthOf(DocumentFieldRef ref) {
@@ -424,16 +567,102 @@ public class FormResponsePdfRenderer {
             return w == null ? DEFAULT_SLOT_SHARE : w;
         }
 
-        private Run grid(FormFieldDto f, Object value) {
-            List<Option> options = choices(f, value, null).options();
+        private static boolean isChoice(FormFieldDto f) {
+            return f.type() == FieldType.CHECKBOX || f.type() == FieldType.RADIO;
+        }
+
+        private static boolean isGrid(DocumentFieldRef ref, FormFieldDto f) {
+            return f != null && isChoice(f) && widthOf(ref) >= GRID_MIN_SHARE && f.config().options().size() >= 2;
+        }
+
+        /**
+         * Checklists are saved as one field per line. Lines that follow each other with the same number of columns
+         * share their column widths, so the boxes line up from one line to the next.
+         */
+        private Map<Integer, double[]> sharedColumns(List<DocumentBlock> blocks) {
+            Map<Integer, double[]> shared = new HashMap<>();
+            double[] group = null;
+            for (int i = 0; i < blocks.size(); i++) {
+                double[] own = checklistColumns(blocks.get(i));
+                if (own == null) {
+                    group = null;
+                    continue;
+                }
+                if (group == null || group.length != own.length) group = new double[own.length];
+                for (int c = 0; c < own.length; c++) group[c] = Math.max(group[c], own[c]);
+                shared.put(i, group); // the same array for the whole group, so later lines widen earlier ones
+            }
+            return shared;
+        }
+
+        /** The columns of a block that is nothing but an unlabelled checklist, or null. */
+        private double[] checklistColumns(DocumentBlock b) {
+            if (!isFlex(b)) return null;
+            List<DocumentInline> items = rowItems(nz(b.children()));
+            if (items.size() != 1 || !(items.get(0) instanceof DocumentFieldRef ref)) return null;
+            FormFieldDto f = resolve(ref);
+            if (!isGrid(ref, f) || !f.label().isBlank()) return null;
+            return naturalColumns(f, fontOf(b), widthOf(ref) * ROW_PX / 100);
+        }
+
+        /** Width each column needs for its longest option, using fewer columns when they don't fit the given width. */
+        private static double[] naturalColumns(FormFieldDto f, PdfTextWidth.Font font, double available) {
+            List<FieldOption> options = f.config().options();
             int columns = options.size() <= 5 ? options.size() : 4;
+            while (true) {
+                double[] widths = new double[columns];
+                for (int i = 0; i < options.size(); i++) {
+                    double w = BOX_PX + font.width(clean(options.get(i).label())) + OPTION_GAP_PX;
+                    widths[i % columns] = Math.max(widths[i % columns], w);
+                }
+                if (columns == 1 || total(widths) <= available) return widths;
+                columns--;
+            }
+        }
+
+        /** Equal columns when every option fits in one, else each column its own width plus a share of what is left. */
+        private static double[] spread(double[] natural, double available) {
+            double[] result = new double[natural.length];
+            double equal = available / natural.length;
+            boolean fits = Arrays.stream(natural).allMatch(w -> w <= equal);
+            double total = total(natural);
+            for (int i = 0; i < natural.length; i++) {
+                result[i] = fits ? equal
+                        : total > available ? natural[i] * available / total
+                        : natural[i] + (available - total) / natural.length;
+            }
+            return result;
+        }
+
+        private static double total(double[] widths) {
+            return Arrays.stream(widths).sum();
+        }
+
+        private Run grid(FormFieldDto f, Object value, double[] widths) {
+            double total = total(widths);
+            List<Option> options = choices(f, value, null).options();
+            int columns = widths.length;
             List<List<Option>> rows = new ArrayList<>();
             for (int i = 0; i < options.size(); i += columns) {
                 List<Option> line = new ArrayList<>(options.subList(i, Math.min(options.size(), i + columns)));
                 while (line.size() < columns) line.add(new Option(null, false));
+                for (int c = 0; c < columns; c++) {
+                    line.set(c, line.get(c).withWidth(String.format(Locale.ROOT, "width: %.1f%%;", widths[c] * 100 / total)));
+                }
                 rows.add(line);
             }
             return Run.grid(rows, null);
+        }
+
+        /** The font a block's labels and answers inherit, as the template's {@code div.b-*} rules set it. */
+        private static PdfTextWidth.Font fontOf(DocumentBlock b) {
+            PdfTextWidth.Font body = PdfTextWidth.Font.BODY;
+            return (switch (b.tag() == null ? BlockTag.P : b.tag()) {
+                case H1 -> body.heading(2);
+                case H2 -> body.heading(1.5);
+                case H3 -> body.heading(1.17);
+                default -> body;
+            }).with(b.style());
         }
 
         private static boolean isFlex(DocumentBlock b) {
