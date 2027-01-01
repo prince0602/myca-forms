@@ -22,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -151,14 +150,7 @@ public class UsageAdminService {
     private void audit(AuditAction action, AdminOperator operator, Workspace ws, String target,
                        Map<String, Object> change) {
         Map<String, Object> details = new HashMap<>(change);
-        details.put("reason", operator.reason());
-        details.put("source", operator.source());
-        details.put("operatorEmail", operator.email());
-        if (AdminOperator.SOURCE_SCRIPT.equals(operator.source())) {
-            details.put("osUser", String.valueOf(operator.osUser()));
-            details.put("host", String.valueOf(operator.host()));
-        }
-        details.put("at", Instant.now(clock).toString());
+        details.putAll(operator.auditDetails(clock.instant()));
         auditService.record(action, operator.userId(), ws == null ? null : ws.getId(), target, details);
     }
 
