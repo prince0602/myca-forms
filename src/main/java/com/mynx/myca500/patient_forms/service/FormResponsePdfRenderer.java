@@ -396,8 +396,8 @@ public class FormResponsePdfRenderer {
 
 
         /**
-         * One item of a flex row, in px. The builder's width is that of the answer alone: the label stands in front
-         * of it and takes its own room.
+         * One item of a flex row, in px. A width in percent is a weight, as in the builder ({@code flex: n 1 0}):
+         * the fields of a line, labels included, share all the room its texts leave in proportion to it.
          */
         private static final class Item {
             final Run text;              // a text of the row; null for a field
@@ -407,6 +407,7 @@ public class FormResponsePdfRenderer {
             final boolean grid;
             final double minLabel;
             final double minAnswer;
+            final double weight;         // 0: keeps its own width
             double labelPx;
             double answerPx;
 
@@ -425,6 +426,7 @@ public class FormResponsePdfRenderer {
                 this.minLabel = minLabel;
                 this.answerPx = answerPx;
                 this.minAnswer = minAnswer;
+                this.weight = ref != null && isPercent(ref) ? widthOf(ref) : 0;
             }
 
             double width() { return labelPx + answerPx; }
@@ -437,8 +439,28 @@ public class FormResponsePdfRenderer {
             if (items.isEmpty()) return List.of();
 
             List<Run> lines = new ArrayList<>();
-            for (List<Item> line : fit(items)) lines.add(line(line, font, sharedColumns));
+            for (List<Item> line : fit(items)) {
+                grow(line);
+                lines.add(line(line, font, sharedColumns));
+            }
             return lines;
+        }
+
+        /** Shares the line among its weighted fields; one that needs more than its share gets what it needs. */
+        private static void grow(List<Item> line) {
+            List<Item> growing = new ArrayList<>(line.stream().filter(i -> i.weight > 0).toList());
+            double room = ROW_PX - MIN_GAP_PX * (line.size() - 1)
+                    - line.stream().filter(i -> i.weight <= 0).mapToDouble(Item::width).sum();
+            while (!growing.isEmpty()) {
+                double unit = room / growing.stream().mapToDouble(i -> i.weight).sum();
+                List<Item> tooBig = growing.stream().filter(i -> i.width() > i.weight * unit).toList();
+                if (tooBig.isEmpty()) {
+                    for (Item i : growing) i.answerPx = i.weight * unit - i.labelPx;
+                    return;
+                }
+                room -= tooBig.stream().mapToDouble(Item::width).sum();
+                growing.removeAll(tooBig);
+            }
         }
 
         private static List<DocumentInline> rowItems(List<DocumentInline> children) {
@@ -455,8 +477,11 @@ public class FormResponsePdfRenderer {
             }
             DocumentFieldRef ref = (DocumentFieldRef) in;
             FormFieldDto target = resolve(ref);
-            double answer = widthOf(ref) * ROW_PX / 100;
-            if (target == null) return new Item(null, null, ref, null, false, 0, 0, answer, Math.min(answer, MIN_LINE_PX));
+            // a weighted field starts at its least width and grows with its line
+            double answer = isPercent(ref) ? 0 : widthOf(ref) * ROW_PX / 100;
+            if (target == null) {
+                return new Item(null, null, ref, null, false, 0, 0, Math.max(answer, MIN_LINE_PX), MIN_LINE_PX);
+            }
 
             String label = target.label().isBlank() ? null : clean(target.label().strip());
             double labelPx = label == null ? 0 : font.width(label) + LABEL_PAD_PX;
@@ -546,7 +571,7 @@ public class FormResponsePdfRenderer {
                 }
                 cells.add(Run.slot(parts(i, font, sharedColumns), width(i.answerPx)));
             }
-            if (items.size() == 1) cells.add(Run.gap(gap)); // a lone field keeps its width, at the start
+            if (items.size() == 1 && free > 1) cells.add(Run.gap(gap)); // a lone item stays at the start
             return Run.row(cells);
         }
 
@@ -565,6 +590,11 @@ public class FormResponsePdfRenderer {
         private static double widthOf(DocumentFieldRef ref) {
             Double w = percent(ref.style());
             return w == null ? DEFAULT_SLOT_SHARE : w;
+        }
+
+        private static boolean isPercent(DocumentFieldRef ref) {
+            Object w = ref.style() == null ? null : ref.style().get("width");
+            return w != null && String.valueOf(w).trim().endsWith("%") && percent(ref.style()) != null;
         }
 
         private static boolean isChoice(FormFieldDto f) {
@@ -602,7 +632,7 @@ public class FormResponsePdfRenderer {
             if (items.size() != 1 || !(items.get(0) instanceof DocumentFieldRef ref)) return null;
             FormFieldDto f = resolve(ref);
             if (!isGrid(ref, f) || !f.label().isBlank()) return null;
-            return naturalColumns(f, fontOf(b), widthOf(ref) * ROW_PX / 100);
+            return naturalColumns(f, fontOf(b), isPercent(ref) ? ROW_PX : widthOf(ref) * ROW_PX / 100);
         }
 
         /** Width each column needs for its longest option, using fewer columns when they don't fit the given width. */
